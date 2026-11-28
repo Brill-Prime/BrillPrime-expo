@@ -39,7 +39,7 @@
     "@types/lodash": "^4.17.20",
     "@types/node": "^24.5.2",
     "@types/ws": "^8.18.1",
-    "concurrently": "^9.2.1",
+    "concurrently": "^9.2.5",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "eslint-config-expo": "~10.0.0",
