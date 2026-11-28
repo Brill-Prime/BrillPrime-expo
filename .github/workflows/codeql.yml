@@ -2,11 +2,13 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: ["Working-copy"]
   pull_request:
-    branches: ["Working-copy"]
   schedule:
     - cron: "27 12 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   analyze:

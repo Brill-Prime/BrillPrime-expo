@@ -94,7 +94,7 @@ export default function ReportIssue() {
 
         {/* Issue Categories */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>What's the issue?</Text>
+          <Text style={styles.sectionTitle}>What&apos;s the issue?</Text>
           <Text style={styles.sectionSubtitle}>Select the category that best describes your issue</Text>
           
           <View style={styles.categoriesGrid}>

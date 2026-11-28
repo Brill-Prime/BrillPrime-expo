@@ -148,6 +148,7 @@ const RealTimeMapComponent = React.memo(({ region,
     </Map>
   );
 });
+RealTimeMapComponent.displayName = "RealTimeMapComponent";
 
 const { width, height } = Dimensions.get("window");
 

@@ -232,7 +232,7 @@ export default function DriverDashboard() {
         </View>
 
         <View style={styles.statsContainer}>
-          <Text style={styles.sectionTitle}>Today's Summary</Text>
+          <Text style={styles.sectionTitle}>Today&apos;s Summary</Text>
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <Text style={styles.statNumber}>{isLoading || loadError ? '—' : completedToday}</Text>

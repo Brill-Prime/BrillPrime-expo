@@ -9,7 +9,11 @@
     "web": "node scripts/start-expo.js --web --port 5000",
     "dev": "node scripts/start-expo.js --web --port 5000",
     "test": "jest",
+    "test:unit": "jest --runInBand services/__tests__",
+    "test:integration": "jest --runInBand components/__tests__ app/commodity/__tests__",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "lint": "eslint .",
+    "security:audit": "npm audit --omit=dev --audit-level=critical",
     "start:web": "expo start --web --port 5000",
     "start:android": "node scripts/start-expo.js --android",
     "start:android:clear": "node scripts/clear-expo-cache.js && node scripts/start-expo.js --android --clear",
@@ -39,7 +43,6 @@
     "@types/lodash": "^4.17.20",
     "@types/node": "^24.5.2",
     "@types/ws": "^8.18.1",
-    "concurrently": "^9.2.1",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "eslint-config-expo": "~10.0.0",
@@ -92,7 +95,6 @@
     "react-native-worklets": "0.5.1",
     "socket.io-client": "^4.8.1",
     "supabase": "^2.65.4",
-    "supabase-cli": "^0.0.21",
     "tsx": "^4.20.6",
     "ws": "^8.18.3"
   },
@@ -110,6 +112,7 @@
   },
   "private": true,
   "overrides": {
-    "@react-native-community/netinfo": "11.4.1"
+    "@react-native-community/netinfo": "11.4.1",
+    "shell-quote": "^1.11.0"
   }
 }

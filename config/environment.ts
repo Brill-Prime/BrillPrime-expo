@@ -7,8 +7,7 @@ const getExtraValue = (key: string, fallback = ''): string => {
     return value;
   }
 
-  const envValue = process.env[key];
-  return typeof envValue === 'string' ? envValue : fallback;
+  return fallback;
 };
 
 const supabaseUrl = getExtraValue('supabaseUrl', process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();

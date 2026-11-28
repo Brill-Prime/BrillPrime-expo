@@ -43,7 +43,10 @@ jest.mock('../Map', () => {
     // Mock both web (markers prop) and native (children) rendering
     return React.createElement('MapView', props);
   };
-  MockMapView.Marker = (props: any) => React.createElement('Marker', props);
+  MockMapView.displayName = 'MockMapView';
+  const MockMarker = (props: any) => React.createElement('Marker', props);
+  MockMarker.displayName = 'MockMarker';
+  MockMapView.Marker = MockMarker;
   return {
     __esModule: true,
     default: MockMapView,

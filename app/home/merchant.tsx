@@ -443,7 +443,7 @@ export default function MerchantHome() {
               ? '—'
               : `₦${(merchantData.todaysSales / 1000).toFixed(0)}K`}
           </Text>
-          <Text style={styles.statLabel}>Today's Sales</Text>
+          <Text style={styles.statLabel}>Today&apos;s Sales</Text>
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statNumber}>

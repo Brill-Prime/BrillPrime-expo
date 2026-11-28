@@ -15,7 +15,9 @@ try {
 }
 
 if (!Marker) {
-  Marker = ({ children }: any) => <>{children}</>;
+  const FallbackMarker = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+  FallbackMarker.displayName = 'FallbackMarker';
+  Marker = FallbackMarker;
 }
 
 // Export for iOS and Android - uses Google Maps

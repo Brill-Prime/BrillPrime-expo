@@ -98,7 +98,7 @@ export default function ScheduledNotifications() {
               <Ionicons name="calendar-outline" size={80} color="#ccc" />
               <Text style={styles.emptyTitle}>No Scheduled Notifications</Text>
               <Text style={styles.emptyDescription}>
-                You don't have any scheduled notifications
+                You don&apos;t have any scheduled notifications
               </Text>
             </View>
           ) : (

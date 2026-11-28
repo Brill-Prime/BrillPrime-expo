@@ -314,7 +314,7 @@ function NotificationsScreen() {
               <Ionicons name="notifications-outline" size={80} color="#ccc" />
               <Text style={styles.emptyTitle}>No Notifications</Text>
               <Text style={styles.emptyDescription}>
-                You're all caught up! Notifications will appear here when you have new updates.
+                You&apos;re all caught up! Notifications will appear here when you have new updates.
               </Text>
             </View>
           ) : (

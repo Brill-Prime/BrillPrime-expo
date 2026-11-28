@@ -195,7 +195,7 @@ export default function CustomerCommunication() {
     }
   };
 
-  const useTemplate = (template: CommunicationTemplate) => {
+  const applyTemplate = (template: CommunicationTemplate) => {
     setMessageSubject(template.title);
     setMessageContent(template.content);
     setSelectedTab('broadcast');
@@ -284,7 +284,7 @@ export default function CustomerCommunication() {
       <Text style={styles.templateContent}>{template.content}</Text>
       <TouchableOpacity
         style={styles.useTemplateButton}
-        onPress={() => useTemplate(template)}
+        onPress={() => applyTemplate(template)}
       >
         <Text style={styles.useTemplateText}>Use Template</Text>
       </TouchableOpacity>
