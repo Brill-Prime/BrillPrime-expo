@@ -12,6 +12,7 @@ import {
   SafeAreaView,
   Image,
   Alert,
+  type ImageStyle,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +20,12 @@ import AttachmentUploader, { Attachment } from '../../components/AttachmentUploa
 import { communicationService, ChatMessage, Conversation } from '../../services/communicationService';
 import { typingIndicatorService, TypingIndicator } from '../../services/typingIndicatorService';
 import { useAuth } from '../../contexts/AuthContext';
+
+const messageImageStyle: ImageStyle = {
+  width: 200,
+  height: 150,
+  borderRadius: 8,
+};
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -301,7 +308,7 @@ export default function ChatScreen() {
               {item.attachments.map((attachment: { id: string; uri: string; name?: string; type?: 'image' | 'document' }) => (
                 <View key={attachment.id} style={styles.messageAttachment}>
                   {attachment.type === 'image' ? (
-                    <Image source={{ uri: attachment.uri }} style={styles.messageImage} resizeMode="cover" />
+                    <Image source={{ uri: attachment.uri }} style={messageImageStyle} resizeMode="cover" />
                   ) : (
                     <View style={styles.messageDocument}>
                       <Ionicons name="document" size={20} color="#4682B4" />
@@ -378,9 +385,9 @@ export default function ChatScreen() {
                   {Array.from(typingUsers.values()).join(', ')} {typingUsers.size === 1 ? 'is' : 'are'} typing
                 </Text>
                 <View style={styles.typingDots}>
-                  <View style={[styles.dot, styles.dot1]} />
-                  <View style={[styles.dot, styles.dot2]} />
-                  <View style={[styles.dot, styles.dot3]} />
+                  <View style={styles.dot} />
+                  <View style={styles.dot} />
+                  <View style={styles.dot} />
                 </View>
               </View>
             </View>
@@ -607,11 +614,6 @@ const getResponsiveStyles = (screenData: any) => {
     messageAttachment: {
       marginBottom: 8,
     },
-    messageImage: {
-      width: 200,
-      height: 150,
-      borderRadius: 8,
-    },
     messageDocument: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -656,15 +658,6 @@ const getResponsiveStyles = (screenData: any) => {
       height: 6,
       borderRadius: 3,
       backgroundColor: '#999',
-    },
-    dot1: {
-      animationDelay: '0s',
-    },
-    dot2: {
-      animationDelay: '0.2s',
-    },
-    dot3: {
-      animationDelay: '0.4s',
     },
   });
 };
