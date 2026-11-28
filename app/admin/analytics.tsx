@@ -11,7 +11,8 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiClient } from "../../services/api";
+import { authService } from "../../services/authService";
 
 interface AnalyticsData {
   overview: {
@@ -75,97 +76,14 @@ export default function AdminAnalytics() {
 
   const loadAnalytics = async () => {
     try {
-      const token = await AsyncStorage.getItem("adminToken");
-      const response = await fetch(
-        `${
-          process.env.EXPO_PUBLIC_API_URL || "https://api.brillprime.com"
-        }/api/admin/analytics?range=${timeRange}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
+      const token = await authService.getToken();
+      if (!token) throw new Error("Admin authentication required");
+      const response = await apiClient.get<AnalyticsData>(
+        `/functions/v1/admin/analytics?range=${encodeURIComponent(timeRange)}`,
+        { Authorization: `Bearer ${token}` }
       );
-
-      if (response.ok) {
-        const data = await response.json();
-        setAnalytics(data);
-      } else {
-        // Mock data fallback
-        const mockAnalytics: AnalyticsData = {
-          overview: {
-            totalRevenue: 15780000,
-            totalOrders: 1234,
-            totalUsers: 5678,
-            activeUsers: 2345,
-            revenueGrowth: 15.4,
-            orderGrowth: 12.3,
-            userGrowth: 8.7,
-          },
-          userMetrics: {
-            consumers: 4200,
-            merchants: 1200,
-            drivers: 278,
-            newUsersThisMonth: 456,
-            activeUsersToday: 1234,
-            retentionRate: 78,
-          },
-          transactionMetrics: {
-            completedOrders: 1050,
-            pendingOrders: 134,
-            cancelledOrders: 50,
-            averageOrderValue: 12789,
-            totalEscrow: 2340000,
-            totalCommission: 789000,
-          },
-          revenueByCategory: [
-            { category: "Fuel", revenue: 9468000, percentage: 60 },
-            { category: "Commodities", revenue: 4734000, percentage: 30 },
-            { category: "Toll", revenue: 1578000, percentage: 10 },
-          ],
-          topMerchants: [
-            {
-              id: "1",
-              name: "Prime Fuel Station",
-              revenue: 2340000,
-              orders: 456,
-            },
-            { id: "2", name: "Fresh Market", revenue: 1890000, orders: 389 },
-            { id: "3", name: "Tech Hub", revenue: 1560000, orders: 234 },
-          ],
-          topDrivers: [
-            {
-              id: "1",
-              name: "Michael Johnson",
-              deliveries: 245,
-              earnings: 125000,
-              rating: 4.8,
-            },
-            {
-              id: "2",
-              name: "Sarah Williams",
-              deliveries: 312,
-              earnings: 185000,
-              rating: 4.9,
-            },
-            {
-              id: "3",
-              name: "David Brown",
-              deliveries: 189,
-              earnings: 98000,
-              rating: 4.6,
-            },
-          ],
-          dailyRevenue: Array.from({ length: 7 }, (_, i) => ({
-            date: new Date(
-              Date.now() - (6 - i) * 24 * 60 * 60 * 1000
-            ).toISOString(),
-            revenue: Math.floor(Math.random() * 1000000) + 500000,
-            orders: Math.floor(Math.random() * 100) + 50,
-          })),
-        };
-        setAnalytics(mockAnalytics);
-      }
+      if (!response.success) throw new Error(response.error || "Failed to load analytics");
+      setAnalytics(response.data || null);
     } catch (error) {
       console.error("Error loading analytics:", error);
     }

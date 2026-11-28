@@ -13,6 +13,9 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { auth } from '../../../config/firebase';
+import { apiClient } from '../../../services/api';
 
 export default function AdminSignIn() {
   const router = useRouter();
@@ -46,32 +49,28 @@ export default function AdminSignIn() {
     setLoading(true);
 
     try {
-      // ⚠️ DEVELOPMENT ONLY - SECURITY WARNING ⚠️
-      // This is a mock admin authentication for development purposes only.
-      // In production, this MUST be replaced with:
-      // 1. Server-side authentication with secure credential verification
-      // 2. Server-issued signed JWT tokens or secure session management
-      // 3. Encrypted credential storage and transmission
-      // 4. Rate limiting and brute force protection
-      // 5. Multi-factor authentication for admin access
-      if (formData.email === 'admin@brillprime.com' && formData.password === 'admin123') {
-        // Store admin auth data
-        const adminToken = 'admin_token_' + Date.now();
-        const tokenExpiry = (Date.now() + 24 * 60 * 60 * 1000).toString(); // 24 hours
-
-        await AsyncStorage.multiSet([
-          ['adminToken', adminToken],
-          ['adminEmail', formData.email],
-          ['adminRole', 'admin'],
-          ['adminTokenExpiry', tokenExpiry],
-        ]);
-
-        Alert.alert('Success', 'Admin login successful', [
-          { text: 'OK', onPress: () => router.replace('/admin') }
-        ]);
-      } else {
-        Alert.alert('Error', 'Invalid admin credentials');
+      if (!auth) throw new Error('Authentication is not initialized');
+      const credential = await signInWithEmailAndPassword(auth, formData.email.trim(), formData.password);
+      if (!credential.user.emailVerified) {
+        throw new Error('Verify the admin email address before signing in');
       }
+      const token = await credential.user.getIdToken();
+      const profileResponse = await apiClient.get<{ role: string }>('/functions/v1/profile', {
+        Authorization: `Bearer ${token}`,
+      });
+      if (!profileResponse.success || profileResponse.data?.role !== 'admin') {
+        await signOut(auth);
+        throw new Error('This account does not have administrator access');
+      }
+      await AsyncStorage.multiSet([
+        ['adminToken', token],
+        ['adminEmail', credential.user.email || formData.email],
+        ['adminRole', 'admin'],
+        ['adminTokenExpiry', (Date.now() + 24 * 60 * 60 * 1000).toString()],
+      ]);
+      Alert.alert('Success', 'Admin login successful', [
+        { text: 'OK', onPress: () => router.replace('/admin') }
+      ]);
     } catch (error) {
       console.error('Admin sign-in error:', error);
       Alert.alert('Error', 'Failed to sign in. Please try again.');

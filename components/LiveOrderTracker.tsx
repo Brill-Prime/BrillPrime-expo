@@ -85,7 +85,11 @@ export default function LiveOrderTracker({ orderId, userRole, onClose }: LiveOrd
     });
     cleanupRef.current.push(unsubscribeOrder);
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      unsubscribeOrder();
+      cleanupRef.current = cleanupRef.current.filter(fn => fn !== unsubscribeOrder);
+    };
   }, [orderId]);
 
   // Subscribe to driver's real-time location when driver ID is known (consumer view)

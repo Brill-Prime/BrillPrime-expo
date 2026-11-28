@@ -38,13 +38,6 @@ export default function SignIn() {
     return () => subscription?.remove();
   }, []);
 
-  // Placeholder for checkAuthStatus if it exists in the original code,
-  // otherwise, it might be an artifact from the thought process.
-  const checkAuthStatus = async () => {
-    // Placeholder for actual auth status check logic
-    // For now, we'll just assume it's handled by the redirect check or sign-in process
-  };
-
   const checkRedirectAuth = React.useCallback(async () => {
     try {
       const result = await authService.checkRedirectResult();
@@ -82,7 +75,6 @@ export default function SignIn() {
 
   useEffect(() => {
     const checkAuthAndRedirect = async () => {
-      await checkAuthStatus();
       await checkRedirectAuth();
     };
     checkAuthAndRedirect();

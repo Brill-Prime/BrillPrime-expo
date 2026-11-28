@@ -66,7 +66,7 @@ export default function ProfileScreen() {
           email: userData.email || '',
           phone: userData.phone || '',
           profileImage: userData.profileImageUrl || undefined,
-          joinDate: new Date().toISOString(), // TODO: Add created_at to response
+          joinDate: userData.createdAt || new Date().toISOString(),
         };
         setUserProfile(profile);
         

@@ -61,9 +61,9 @@ serve(async (request) => {
 
     const role = allowedRoles.has(identity.role || '')
       ? identity.role
-      : body.role === undefined || body.role === 'consumer'
-        ? 'consumer'
-        : null;
+      : allowedRoles.has(typeof body.role === 'string' ? body.role : '')
+        ? body.role as string
+        : 'consumer';
     if (!role) {
       return jsonResponse({
         error: 'A new merchant or driver profile must be provisioned by an administrator',

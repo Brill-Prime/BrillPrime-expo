@@ -10,6 +10,8 @@ export interface User {
   name?: string;
   phone?: string;
   profileImageUrl?: string;
+  dateOfBirth?: string;
+  gender?: string;
   role: "consumer" | "merchant" | "driver";
   isVerified?: boolean;
   createdAt: string;
@@ -223,6 +225,8 @@ export interface UpdateProfileRequest {
   phone: string;
   address?: string;
   profileImageUrl?: string;
+  dateOfBirth?: string;
+  gender?: string;
 }
 
 export interface CreateOrderRequest {

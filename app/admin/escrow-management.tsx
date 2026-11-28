@@ -15,7 +15,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiClient } from '../../services/api';
+import { authService } from '../../services/authService';
 
 interface EscrowTransaction {
   id: string;
@@ -95,20 +96,17 @@ export default function AdminEscrowManagement() {
 
   const loadEscrowTransactions = async () => {
     try {
-      const token = await AsyncStorage.getItem('adminToken');
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/escrow/transactions`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const token = await authService.getToken();
+      if (!token) throw new Error('Admin authentication required');
+      const response = await apiClient.get<{ transactions: EscrowTransaction[] }>('/functions/v1/admin/escrow', {
+        Authorization: `Bearer ${token}`,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setTransactions(data.transactions || []);
-      }
+      if (!response.success) throw new Error(response.error || 'Failed to load escrow transactions');
+      setTransactions(response.data?.transactions || []);
     } catch (error) {
       console.error('Error loading escrow transactions:', error);
-      // Keep using mock data as fallback
+      setTransactions([]);
+      Alert.alert('Unable to load escrow', error instanceof Error ? error.message : 'Please try again.');
     }
   };
 
@@ -177,21 +175,17 @@ export default function AdminEscrowManagement() {
           text: 'Confirm',
           onPress: async () => {
             try {
-              const token = await AsyncStorage.getItem('adminToken');
-              const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/escrow/${action}`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+              const token = await authService.getToken();
+              if (!token) throw new Error('Admin authentication required');
+              const response = await apiClient.post<{ status: string }>('/functions/v1/admin/escrow/action', {
                   transactionId: selectedTransaction.id,
                   orderId: selectedTransaction.orderId,
-                  notes: actionNotes
-                })
+                  action,
+                  notes: actionNotes,
+              }, {
+                Authorization: `Bearer ${token}`,
               });
-
-              if (!response.ok) throw new Error(`Failed to ${action} transaction`);
+              if (!response.success) throw new Error(response.error || `Failed to ${action} transaction`);
 
               // Update transaction status
               setTransactions(prev =>

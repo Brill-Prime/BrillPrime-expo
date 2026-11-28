@@ -13,7 +13,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiClient } from '../../services/api';
+import { authService } from '../../services/authService';
 
 interface SystemMetrics {
   platform: {
@@ -48,26 +49,26 @@ export default function AdminControlCenter() {
   const [loading, setLoading] = useState(false); // Added loading state
   const [systemMetrics, setSystemMetrics] = useState<SystemMetrics>({
     platform: {
-      totalUsers: 12543,
-      activeUsers: 1845,
-      onlineDrivers: 234,
-      activeMerchants: 456,
-      systemUptime: 172800, // 48 hours in seconds
-      serverHealth: 'Excellent'
+      totalUsers: 0,
+      activeUsers: 0,
+      onlineDrivers: 0,
+      activeMerchants: 0,
+      systemUptime: 0,
+      serverHealth: 'Unavailable'
     },
     transactions: {
-      totalTransactions: 98765,
-      todayTransactions: 342,
-      pendingTransactions: 23,
-      disputedTransactions: 5,
-      totalVolume: 15780000,
-      escrowBalance: 2340000
+      totalTransactions: 0,
+      todayTransactions: 0,
+      pendingTransactions: 0,
+      disputedTransactions: 0,
+      totalVolume: 0,
+      escrowBalance: 0
     },
     security: {
-      fraudAlerts: 3,
-      suspiciousActivities: 8,
-      blockedUsers: 12,
-      securityIncidents: 1
+      fraudAlerts: 0,
+      suspiciousActivities: 0,
+      blockedUsers: 0,
+      securityIncidents: 0
     }
   });
 
@@ -83,19 +84,13 @@ export default function AdminControlCenter() {
 
   const loadSystemMetrics = async () => {
     try {
-      const token = await AsyncStorage.getItem('adminToken');
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/system-metrics`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const token = await authService.getToken();
+      if (!token) throw new Error('Admin authentication required');
+      const response = await apiClient.get<SystemMetrics>('/functions/v1/admin/system-metrics', {
+        Authorization: `Bearer ${token}`,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setSystemMetrics(data);
-      } else {
-        console.log('Using mock system metrics');
-      }
+      if (!response.success) throw new Error(response.error || 'Failed to load system metrics');
+      if (response.data) setSystemMetrics(response.data);
     } catch (error) {
       console.error('Error loading system metrics:', error);
       // Continue using mock data as fallback

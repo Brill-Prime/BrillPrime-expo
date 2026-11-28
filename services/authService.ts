@@ -119,27 +119,6 @@ class AuthService {
         ['selectedRole', role],
       ]);
 
-      // Sync with Supabase backend asynchronously (non-blocking)
-      // This stores additional user data in Supabase
-      apiClient.post<AuthResponse>(
-        '/functions/v1/user-sync',
-        {
-          firebase_uid: firebaseUser.uid,
-          email: firebaseUser.email,
-          role: role,
-          phone_number: phoneNumber,
-          full_name: displayName,
-        },
-        {
-          Authorization: `Bearer ${firebaseToken}`,
-          'Prefer': 'resolution=merge-duplicates',
-        }
-      ).then(response => {
-        console.log('Supabase sync completed:', response);
-      }).catch(err => {
-        console.log('Supabase sync error (non-critical):', err);
-      });
-
       return {
         success: true,
         data: authData,

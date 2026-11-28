@@ -10,7 +10,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 serve(async (request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
-  if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+  if (request.method !== 'GET' && request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
 
   try {
     const identity = await requireFirebaseIdentity(request);
@@ -26,6 +28,42 @@ serve(async (request) => {
     }
 
     const route = new URL(request.url).pathname.split('/').filter(Boolean).slice(3)[0];
+    if (request.method === 'GET' && route === 'users') {
+      const { data: users, error } = await supabase
+        .from('users')
+        .select('id, full_name, email, phone_number, role, is_active, is_verified, created_at, updated_at')
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return jsonResponse({
+        users: (users || []).map((record) => ({
+          id: record.id,
+          fullName: record.full_name || '',
+          email: record.email || '',
+          phone: record.phone_number || '',
+          role: String(record.role || 'CONSUMER').toUpperCase(),
+          status: record.is_active === false ? 'SUSPENDED' : 'ACTIVE',
+          kycStatus: record.is_verified ? 'APPROVED' : 'PENDING',
+          createdAt: record.created_at,
+          lastActive: record.updated_at,
+        })),
+      });
+    }
+
+    if (request.method === 'POST' && route === 'users') {
+      const userId = typeof body?.userId === 'string' ? body.userId : '';
+      const action = typeof body?.action === 'string' ? body.action : '';
+      if (!userId || !['activate', 'suspend', 'ban'].includes(action)) {
+        return jsonResponse({ error: 'A valid user ID and action are required' }, 400);
+      }
+      const isActive = action === 'activate';
+      const { error } = await supabase
+        .from('users')
+        .update({ is_active: isActive, updated_at: new Date().toISOString() })
+        .eq('id', userId);
+      if (error) throw error;
+      return jsonResponse({ status: action === 'activate' ? 'ACTIVE' : action === 'suspend' ? 'SUSPENDED' : 'BANNED' });
+    }
     if (route === 'maintenance') {
       if (typeof body.enabled !== 'boolean') return jsonResponse({ error: 'enabled must be a boolean' }, 400);
       if (body.message !== undefined && typeof body.message !== 'string') {

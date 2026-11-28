@@ -25,6 +25,8 @@ function formatProfile(user: Record<string, any>) {
     bio: user.bio || undefined,
     role: user.role,
     address: user.address || undefined,
+    dateOfBirth: user.date_of_birth || undefined,
+    gender: user.gender || undefined,
     isEmailVerified: Boolean(user.is_verified),
     isPhoneVerified: false,
     createdAt: user.created_at,
@@ -45,7 +47,7 @@ serve(async (request) => {
     const supabase = createAdminClient();
     const { data: currentUser, error: lookupError } = await supabase
       .from('users')
-      .select('id, firebase_uid, email, full_name, phone_number, profile_image_url, bio, role, is_verified, created_at, updated_at')
+      .select('id, firebase_uid, email, full_name, phone_number, profile_image_url, bio, role, is_verified, date_of_birth, gender, created_at, updated_at')
       .eq('firebase_uid', firebaseUid)
       .maybeSingle();
 
@@ -80,7 +82,7 @@ serve(async (request) => {
       return jsonResponse({ error: 'Email changes must be completed through Firebase Authentication' }, 400);
     }
     if (
-      ['fullName', 'firstName', 'lastName', 'phone', 'profilePicture', 'profileImageUrl', 'address', 'bio']
+      ['fullName', 'firstName', 'lastName', 'phone', 'profilePicture', 'profileImageUrl', 'address', 'bio', 'dateOfBirth', 'gender']
         .some((field) => body[field] !== undefined && typeof body[field] !== 'string')
     ) {
       return jsonResponse({ error: 'Profile fields must be strings' }, 400);
@@ -93,6 +95,8 @@ serve(async (request) => {
     if (fullName) updates.full_name = fullName;
     if (typeof body.phone === 'string') updates.phone_number = body.phone.trim();
     if (typeof body.bio === 'string') updates.bio = body.bio.trim();
+    if (typeof body.dateOfBirth === 'string') updates.date_of_birth = body.dateOfBirth.trim();
+    if (typeof body.gender === 'string') updates.gender = body.gender.trim();
     const profileImage = body.profilePicture ?? body.profileImageUrl;
     if (typeof profileImage === 'string') updates.profile_image_url = profileImage;
 
@@ -100,7 +104,7 @@ serve(async (request) => {
       .from('users')
       .update(updates)
       .eq('firebase_uid', firebaseUid)
-      .select('id, firebase_uid, email, full_name, phone_number, profile_image_url, bio, role, is_verified, created_at, updated_at')
+      .select('id, firebase_uid, email, full_name, phone_number, profile_image_url, bio, role, is_verified, date_of_birth, gender, created_at, updated_at')
       .single();
 
     if (updateError) throw updateError;

@@ -15,7 +15,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiClient } from '../../services/api';
+import { authService } from '../../services/authService';
 
 interface ContentReport {
   id: string;
@@ -114,20 +115,17 @@ export default function AdminModeration() {
 
   const loadModerationReports = async () => {
     try {
-      const token = await AsyncStorage.getItem('adminToken');
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/moderation/reports`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const token = await authService.getToken();
+      if (!token) throw new Error('Admin authentication required');
+      const response = await apiClient.get<{ reports: ContentReport[] }>('/functions/v1/admin/moderation', {
+        Authorization: `Bearer ${token}`,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setReports(data.reports || []);
-      }
+      if (!response.success) throw new Error(response.error || 'Failed to load moderation reports');
+      setReports(response.data?.reports || []);
     } catch (error) {
       console.error('Error loading moderation reports:', error);
-      // Keep using mock data as fallback
+      setReports([]);
+      Alert.alert('Unable to load moderation reports', error instanceof Error ? error.message : 'Please try again.');
     }
   };
 
@@ -199,22 +197,18 @@ export default function AdminModeration() {
           text: 'Confirm',
           onPress: async () => {
             try {
-              const token = await AsyncStorage.getItem('adminToken');
-              const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/moderation/${action}`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+              const token = await authService.getToken();
+              if (!token) throw new Error('Admin authentication required');
+              const response = await apiClient.post<{ status: string }>('/functions/v1/admin/moderation/action', {
                   reportId: selectedReport.id,
                   contentId: selectedReport.contentId,
                   contentType: selectedReport.contentType,
-                  notes: actionNotes
-                })
+                  action,
+                  notes: actionNotes,
+              }, {
+                Authorization: `Bearer ${token}`,
               });
-
-              if (!response.ok) throw new Error(`Failed to ${action} report`);
+              if (!response.success) throw new Error(response.error || `Failed to ${action} report`);
 
               setReports(prev =>
                 prev.map(report =>
