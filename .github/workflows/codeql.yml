@@ -1,11 +1,11 @@
 name: "CodeQL Advanced"
 
-on:
-  push:
-  pull_request:
+"on":
+  push: {}
+  pull_request: {}
   schedule:
     - cron: "27 12 * * 6"
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 permissions:
   contents: read
