@@ -11,16 +11,16 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { paymentService } from '../../services/paymentService';
 
 interface PaymentMethod {
   id: string;
-  type: 'card' | 'bank' | 'wallet';
+  type: 'CARD' | 'BANK_TRANSFER';
   title: string;
   subtitle: string;
-  icon: string;
+  icon: 'card-outline' | 'business-outline';
+  brand?: string;
   isDefault: boolean;
-  created: string;
 }
 
 export default function PaymentMethodsScreen() {
@@ -40,103 +40,57 @@ export default function PaymentMethodsScreen() {
 
   const loadPaymentMethods = async () => {
     try {
-      const savedMethods = await AsyncStorage.getItem('paymentMethods');
-      if (savedMethods) {
-        setPaymentMethods(JSON.parse(savedMethods));
-      } else {
-        // Default payment methods
-        const defaultMethods: PaymentMethod[] = [
-          {
-            id: '1',
-            type: 'card',
-            title: 'Credit/Debit Card',
-            subtitle: 'Add your card for secure payments',
-            icon: 'card-outline',
-            isDefault: true,
-            created: new Date().toISOString()
-          },
-          {
-            id: '2',
-            type: 'bank',
-            title: 'Bank Transfer',
-            subtitle: 'Direct bank account transfer',
-            icon: 'business-outline',
-            isDefault: false,
-            created: new Date().toISOString()
-          },
-          {
-            id: '3',
-            type: 'wallet',
-            title: 'Digital Wallet',
-            subtitle: 'Use mobile money or e-wallet',
-            icon: 'wallet-outline',
-            isDefault: false,
-            created: new Date().toISOString()
-          }
-        ];
-        setPaymentMethods(defaultMethods);
-        await AsyncStorage.setItem('paymentMethods', JSON.stringify(defaultMethods));
-      }
+      const response = await paymentService.getPaymentMethods();
+      if (!response.success) throw new Error(response.error || 'Failed to load payment methods');
+      setPaymentMethods((response.data || []).map((method) => ({
+        id: method.id,
+        type: method.type,
+        title: method.type === 'CARD' ? 'Credit/Debit Card' : 'Bank Account',
+        subtitle: method.type === 'CARD'
+          ? `${method.brand || 'Card'} ending in ${method.last4 || '••••'}`
+          : `Bank account ending in ${method.last4 || '••••'}`,
+        icon: method.type === 'CARD' ? 'card-outline' : 'business-outline',
+        brand: method.brand,
+        isDefault: method.isDefault,
+      })));
     } catch (error) {
       console.error('Error loading payment methods:', error);
+      setPaymentMethods([]);
+      Alert.alert('Unable to load payment methods', error instanceof Error ? error.message : 'Please try again.');
     }
   };
 
   const handleSetDefault = async (methodId: string) => {
-    const updatedMethods = paymentMethods.map(method => ({
-      ...method,
-      isDefault: method.id === methodId
-    }));
-
     try {
-      await AsyncStorage.setItem('paymentMethods', JSON.stringify(updatedMethods));
-      setPaymentMethods(updatedMethods);
+      const response = await paymentService.setDefaultPaymentMethod(methodId);
+      if (!response.success) throw new Error(response.error || 'Failed to update default payment method');
+      await loadPaymentMethods();
     } catch (error) {
       console.error('Error updating payment methods:', error);
+      Alert.alert('Unable to update payment method', error instanceof Error ? error.message : 'Please try again.');
     }
   };
 
   const handleRemoveMethod = (methodId: string) => {
     const method = paymentMethods.find(m => m.id === methodId);
     
-    if (paymentMethods.length === 1) {
-      Alert.alert(
-        'Cannot Remove',
-        'You must have at least one payment method. Please add another method before removing this one.'
-      );
-      return;
-    }
-
-    if (method?.isDefault && paymentMethods.length > 1) {
-      Alert.alert(
-        'Cannot Remove Default',
-        'You cannot remove your default payment method. Please set another method as default first.'
-      );
-      return;
-    }
-
     Alert.alert(
       'Remove Payment Method',
-      `Are you sure you want to remove "${method?.title}"? This action cannot be undone.`,
+      `Remove "${method?.title}" from your account?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Remove',
           style: 'destructive',
           onPress: async () => {
-            const updatedMethods = paymentMethods.filter(m => m.id !== methodId);
-            // If removed method was default and there are remaining methods, make first one default
-            if (method?.isDefault && updatedMethods.length > 0) {
-              updatedMethods[0].isDefault = true;
-            }
-            
             try {
-              await AsyncStorage.setItem('paymentMethods', JSON.stringify(updatedMethods));
-              setPaymentMethods(updatedMethods);
+              const response = await paymentService.removePaymentMethod(methodId);
+              if (!response.success) throw new Error(response.error || 'Failed to remove payment method');
+              setPaymentMethods((current) => current.filter((entry) => entry.id !== methodId));
               Alert.alert('Success', 'Payment method removed successfully');
             } catch (error) {
               console.error('Error removing payment method:', error);
-              Alert.alert('Error', 'Failed to remove payment method');
+              Alert.alert('Unable to remove payment method', error instanceof Error ? error.message : 'Please try again.');
             }
           }
         }
@@ -147,117 +101,15 @@ export default function PaymentMethodsScreen() {
   const handleAddPaymentMethod = () => {
     Alert.alert(
       'Add Payment Method',
-      'Choose a payment method type',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Credit/Debit Card', onPress: () => addCardMethod() },
-        { text: 'Bank Account', onPress: () => addBankMethod() },
-        { text: 'Digital Wallet', onPress: () => addWalletMethod() },
-      ]
-    );
-  };
-
-  const addCardMethod = () => {
-    Alert.prompt(
-      'Add Card',
-      'Enter card details (Demo)',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Add', 
-          onPress: (cardNumber) => {
-            if (cardNumber && cardNumber.length >= 4) {
-              const newMethod: PaymentMethod = {
-                id: Date.now().toString(),
-                type: 'card',
-                title: 'Credit/Debit Card',
-                subtitle: `•••• •••• •••• ${cardNumber.slice(-4)}`,
-                icon: 'card-outline',
-                isDefault: paymentMethods.length === 0,
-                created: new Date().toISOString()
-              };
-              const updatedMethods = [...paymentMethods, newMethod];
-              AsyncStorage.setItem('paymentMethods', JSON.stringify(updatedMethods));
-              setPaymentMethods(updatedMethods);
-              Alert.alert('Success', 'Card added successfully');
-            } else {
-              Alert.alert('Error', 'Please enter a valid card number');
-            }
-          }
-        }
-      ],
-      'plain-text',
-      '1234567890123456'
-    );
-  };
-
-  const addBankMethod = () => {
-    Alert.prompt(
-      'Add Bank Account',
-      'Enter bank account details (Demo)',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Add', 
-          onPress: (accountNumber) => {
-            if (accountNumber && accountNumber.length >= 4) {
-              const newMethod: PaymentMethod = {
-                id: Date.now().toString(),
-                type: 'bank',
-                title: 'Bank Account',
-                subtitle: `Account ending in ${accountNumber.slice(-4)}`,
-                icon: 'business-outline',
-                isDefault: paymentMethods.length === 0,
-                created: new Date().toISOString()
-              };
-              const updatedMethods = [...paymentMethods, newMethod];
-              AsyncStorage.setItem('paymentMethods', JSON.stringify(updatedMethods));
-              setPaymentMethods(updatedMethods);
-              Alert.alert('Success', 'Bank account added successfully');
-            } else {
-              Alert.alert('Error', 'Please enter a valid account number');
-            }
-          }
-        }
-      ],
-      'plain-text',
-      '1234567890'
-    );
-  };
-
-  const addWalletMethod = () => {
-    Alert.alert(
-      'Add Digital Wallet',
-      'Choose wallet type',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Add Wallet', 
-          onPress: () => {
-            const newMethod: PaymentMethod = {
-              id: Date.now().toString(),
-              type: 'wallet',
-              title: 'Digital Wallet',
-              subtitle: 'Mobile money wallet',
-              icon: 'wallet-outline',
-              isDefault: paymentMethods.length === 0,
-              created: new Date().toISOString()
-            };
-            const updatedMethods = [...paymentMethods, newMethod];
-            AsyncStorage.setItem('paymentMethods', JSON.stringify(updatedMethods));
-            setPaymentMethods(updatedMethods);
-            Alert.alert('Success', 'Digital wallet added successfully');
-          }
-        }
-      ]
+      'Payment methods cannot be added until secure provider tokenization is configured. Do not enter card or bank account details.',
+      [{ text: 'OK' }]
     );
   };
 
   const getMethodColor = (type: string) => {
     switch (type) {
-      case 'card': return '#2f75c2';
-      case 'bank': return '#27ae60';
-      case 'wallet': return '#f39c12';
+      case 'CARD': return '#2f75c2';
+      case 'BANK_TRANSFER': return '#27ae60';
       default: return '#95a5a6';
     }
   };
@@ -288,7 +140,7 @@ export default function PaymentMethodsScreen() {
             <View style={styles.infoContent}>
               <Text style={styles.infoTitle}>Secure Payments</Text>
               <Text style={styles.infoText}>
-                Your payment information is encrypted and stored securely
+                Only payment methods tokenized by a configured provider can be saved.
               </Text>
             </View>
           </View>
@@ -302,8 +154,8 @@ export default function PaymentMethodsScreen() {
                     styles.methodIcon, 
                     { backgroundColor: `${getMethodColor(method.type)}15` }
                   ]}>
-                    <Ionicons 
-                      name={method.icon as any} 
+                    <Ionicons
+                      name={method.icon}
                       size={24} 
                       color={getMethodColor(method.type)} 
                     />
@@ -348,16 +200,6 @@ export default function PaymentMethodsScreen() {
                 </TouchableOpacity>
               </View>
 
-              {method.type === 'card' && (
-                <View style={styles.cardPreview}>
-                  <Text style={styles.cardNumber}>•••• •••• •••• 1234</Text>
-                  <View style={styles.cardRow}>
-                    <Text style={styles.cardInfo}>Valid Thru 12/26</Text>
-                    <Text style={styles.cardInfo}>VISA</Text>
-                  </View>
-                </View>
-              )}
-
               {!method.isDefault && (
                 <TouchableOpacity
                   style={styles.setDefaultButton}
@@ -374,7 +216,7 @@ export default function PaymentMethodsScreen() {
             <Ionicons name="add-circle-outline" size={32} color="#2f75c2" />
             <Text style={styles.addMethodText}>Add New Payment Method</Text>
             <Text style={styles.addMethodSubtext}>
-              Add cards, bank accounts, or digital wallets
+              Secure provider setup is not available yet
             </Text>
           </TouchableOpacity>
 

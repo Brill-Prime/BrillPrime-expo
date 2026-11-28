@@ -11,22 +11,22 @@ export interface SystemMetrics {
     activeUsers: number;
     onlineDrivers: number;
     activeMerchants: number;
-    systemUptime: number;
+    systemUptime: number | null;
     serverHealth: string;
   };
   transactions: {
     totalTransactions: number;
     todayTransactions: number;
     pendingTransactions: number;
-    disputedTransactions: number;
+    disputedTransactions: number | null;
     totalVolume: number;
-    escrowBalance: number;
+    escrowBalance: number | null;
   };
   security: {
-    fraudAlerts: number;
-    suspiciousActivities: number;
+    fraudAlerts: number | null;
+    suspiciousActivities: number | null;
     blockedUsers: number;
-    securityIncidents: number;
+    securityIncidents: number | null;
   };
 }
 
@@ -65,7 +65,7 @@ class AdminService {
     }
 
     try {
-      return await apiClient.get<SystemMetrics>('/api/admin/system-metrics', {
+      return await apiClient.get<SystemMetrics>(API_ENDPOINTS.ADMIN.SYSTEM_METRICS.OVERVIEW, {
         Authorization: `Bearer ${token}`,
       });
     } catch (error) {
@@ -82,7 +82,7 @@ class AdminService {
     }
 
     try {
-      return await apiClient.get<AdminAnalytics>(`/api/admin/analytics?timeframe=${timeframe}`, {
+      return await apiClient.get<AdminAnalytics>(`${API_ENDPOINTS.ADMIN.ANALYTICS}?timeframe=${timeframe}`, {
         Authorization: `Bearer ${token}`,
       });
     } catch (error) {
@@ -141,7 +141,7 @@ class AdminService {
     }
 
     try {
-      return await apiClient.post<{ downloadUrl: string }>('/api/admin/reports/export', {
+      return await apiClient.post<{ downloadUrl: string }>(API_ENDPOINTS.ADMIN.REPORTS.EXPORT, {
         type,
         format
       }, {
@@ -154,16 +154,16 @@ class AdminService {
   }
 
   // Block/Unblock user
-  async toggleUserBlock(userId: string, blocked: boolean, reason?: string): Promise<ApiResponse<{ message: string }>> {
+  async toggleUserBlock(userId: string, blocked: boolean, reason?: string): Promise<ApiResponse<{ status: string }>> {
     const token = await this.getAdminToken();
     if (!token) {
       return { success: false, error: 'Admin authentication required' };
     }
 
     try {
-      return await apiClient.post<{ message: string }>('/api/admin/users/toggle-block', {
+      return await apiClient.post<{ status: string }>(API_ENDPOINTS.ADMIN.USERS.ACTION, {
         userId,
-        blocked,
+        action: blocked ? 'suspend' : 'activate',
         reason
       }, {
         Authorization: `Bearer ${token}`,

@@ -2,6 +2,7 @@ import { apiClient, ApiResponse } from './api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth } from '../config/firebase';
 import { authService } from './authService';
+import { API_ENDPOINTS } from './apiEndpoints';
 
 export interface CartItem {
   id: string;
@@ -69,7 +70,7 @@ class CartService {
 
       // Try to sync with backend
       for (const item of items) {
-        const response = await apiClient.post('/functions/v1/cart-add', {
+        const response = await apiClient.post(API_ENDPOINTS.CART.ADD, {
           productId: item.commodityId,
           quantity: item.quantity,
         });
@@ -89,7 +90,7 @@ class CartService {
       
       if (token) {
         // Try backend first
-        const response = await apiClient.get<any>('/functions/v1/cart-get');
+        const response = await apiClient.get<any>(API_ENDPOINTS.CART.GET);
 
         if (response.success && response.data?.data) {
           // Transform backend data to CartItem format
@@ -134,7 +135,7 @@ class CartService {
       
       // Try backend first
       if (token) {
-        const response = await apiClient.post('/functions/v1/cart-add', {
+        const response = await apiClient.post(API_ENDPOINTS.CART.ADD, {
           productId: item.commodityId,
           quantity: item.quantity
         });
@@ -183,7 +184,7 @@ class CartService {
       const token = await this.getFreshToken();
       if (token) {
         const response = await apiClient.put(
-          `/functions/v1/cart-update/${encodeURIComponent(itemId)}`,
+          API_ENDPOINTS.CART.UPDATE(itemId),
           { quantity: newQuantity }
         );
         if (!response.success) {
@@ -212,7 +213,7 @@ class CartService {
       const token = await this.getFreshToken();
       if (token) {
         const response = await apiClient.delete(
-          `/functions/v1/cart-delete/${encodeURIComponent(itemId)}`
+          API_ENDPOINTS.CART.REMOVE(itemId)
         );
         if (!response.success) {
           console.warn('Cart backend delete failed; item was removed locally:', response.error);
@@ -239,7 +240,7 @@ class CartService {
       // Try to sync with backend using fresh token
       const token = await this.getFreshToken();
       if (token) {
-        const response = await apiClient.delete('/functions/v1/cart-delete');
+        const response = await apiClient.delete(API_ENDPOINTS.CART.CLEAR);
         if (!response.success) {
           console.warn('Cart backend clear failed; cart was cleared locally:', response.error);
         }

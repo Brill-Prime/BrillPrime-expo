@@ -22,22 +22,22 @@ interface SystemMetrics {
     activeUsers: number;
     onlineDrivers: number;
     activeMerchants: number;
-    systemUptime: number;
+    systemUptime: number | null;
     serverHealth: string;
   };
   transactions: {
     totalTransactions: number;
     todayTransactions: number;
     pendingTransactions: number;
-    disputedTransactions: number;
+    disputedTransactions: number | null;
     totalVolume: number;
-    escrowBalance: number;
+    escrowBalance: number | null;
   };
   security: {
-    fraudAlerts: number;
-    suspiciousActivities: number;
+    fraudAlerts: number | null;
+    suspiciousActivities: number | null;
     blockedUsers: number;
-    securityIncidents: number;
+    securityIncidents: number | null;
   };
 }
 
@@ -47,6 +47,7 @@ export default function AdminControlCenter() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(false); // Added loading state
+  const [metricsError, setMetricsError] = useState<string | null>(null);
   const [systemMetrics, setSystemMetrics] = useState<SystemMetrics>({
     platform: {
       totalUsers: 0,
@@ -90,10 +91,13 @@ export default function AdminControlCenter() {
         Authorization: `Bearer ${token}`,
       });
       if (!response.success) throw new Error(response.error || 'Failed to load system metrics');
-      if (response.data) setSystemMetrics(response.data);
+      if (response.data) {
+        setSystemMetrics(response.data);
+        setMetricsError(null);
+      }
     } catch (error) {
       console.error('Error loading system metrics:', error);
-      // Continue using mock data as fallback
+      setMetricsError(error instanceof Error ? error.message : 'System metrics are unavailable.');
     }
   };
 
@@ -103,14 +107,16 @@ export default function AdminControlCenter() {
     setRefreshing(false);
   };
 
-  const formatCurrency = (amount: number) => {
+  const formatCurrency = (amount: number | null) => {
+    if (amount === null) return 'Not configured';
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency: 'NGN'
     }).format(amount);
   };
 
-  const formatUptime = (seconds: number) => {
+  const formatUptime = (seconds: number | null) => {
+    if (seconds === null) return 'Not reported';
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     return `${hours}h ${minutes}m`;
@@ -303,6 +309,17 @@ export default function AdminControlCenter() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
+        {metricsError ? (
+          <View style={{ padding: 24, alignItems: 'center' }}>
+            <Text style={{ color: 'white', textAlign: 'center', marginBottom: 16 }}>
+              System metrics are unavailable: {metricsError}
+            </Text>
+            <TouchableOpacity onPress={() => void loadSystemMetrics()}>
+              <Text style={{ color: 'white', fontWeight: '700' }}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
         {/* System Status Cards */}
         <View style={styles.metricsGrid}>
           <MetricCard
@@ -323,8 +340,8 @@ export default function AdminControlCenter() {
 
           <MetricCard
             title="Security Alerts"
-            value={systemMetrics.security.fraudAlerts}
-            subtitle={`${systemMetrics.security.securityIncidents} incidents today`}
+            value={systemMetrics.security.fraudAlerts ?? '—'}
+            subtitle={`${systemMetrics.security.securityIncidents ?? '—'} incidents today`}
             icon="shield-checkmark"
             color="#ef4444"
           />
@@ -406,7 +423,7 @@ export default function AdminControlCenter() {
               <View style={styles.activityItem}>
                 <Text style={styles.activityLabel}>Disputed Transactions</Text>
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{systemMetrics.transactions.disputedTransactions}</Text>
+                  <Text style={styles.badgeText}>{systemMetrics.transactions.disputedTransactions ?? '—'}</Text>
                 </View>
               </View>
             </View>
@@ -420,7 +437,7 @@ export default function AdminControlCenter() {
               <View style={styles.activityItem}>
                 <Text style={styles.activityLabel}>Suspicious Activities</Text>
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{systemMetrics.security.suspiciousActivities}</Text>
+                  <Text style={styles.badgeText}>{systemMetrics.security.suspiciousActivities ?? '—'}</Text>
                 </View>
               </View>
               <View style={styles.activityItem}>
@@ -432,7 +449,7 @@ export default function AdminControlCenter() {
               <View style={styles.activityItem}>
                 <Text style={styles.activityLabel}>Security Incidents</Text>
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{systemMetrics.security.securityIncidents}</Text>
+                  <Text style={styles.badgeText}>{systemMetrics.security.securityIncidents ?? '—'}</Text>
                 </View>
               </View>
             </View>
@@ -534,6 +551,8 @@ export default function AdminControlCenter() {
               </TouchableOpacity>
             </View>
           </View>
+        )}
+          </>
         )}
       </ScrollView>
       {loading && (

@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { handleCors, withCors } from '../_shared/cors.ts';
 import { FirebaseAuthError, requireFirebaseIdentity } from '../_shared/firebase-auth.ts';
+import { getFunctionPathSegments } from '../_shared/function-path.ts';
 import { createAdminClient } from '../_shared/supabase-admin.ts';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -66,7 +67,7 @@ serve(async (request) => {
   try {
     const supabase = createAdminClient();
     const url = new URL(request.url);
-    const segments = url.pathname.split('/').filter(Boolean).slice(3);
+    const segments = getFunctionPathSegments(request, 'catalog');
     const [resource, id, child] = segments;
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 50)));
     const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));

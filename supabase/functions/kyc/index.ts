@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { handleCors, withCors } from '../_shared/cors.ts';
 import { FirebaseAuthError, requireFirebaseIdentity } from '../_shared/firebase-auth.ts';
+import { getFunctionPathSegments } from '../_shared/function-path.ts';
 import { createAdminClient } from '../_shared/supabase-admin.ts';
 
 const DOCUMENT_TYPES: Record<string, string> = {
@@ -77,7 +78,7 @@ serve(async (request) => {
     if (!user) return jsonResponse({ error: 'User profile not found' }, 404);
 
     const url = new URL(request.url);
-    const segments = url.pathname.split('/').filter(Boolean).slice(3);
+    const segments = getFunctionPathSegments(request, 'kyc');
     const [resource, child] = segments;
     const body = request.method === 'GET' ? null : await request.json().catch(() => null);
     if (request.method !== 'GET' && !isObject(body)) {

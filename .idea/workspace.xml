@@ -7,25 +7,19 @@
     <list default="true" id="645a416c-3704-4cf2-8fc0-70e27b8f7a42" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/admin/analytics.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/analytics.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/auth/signin.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/auth/signin.tsx" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app/admin/control-center.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/control-center.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/escrow-management.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/escrow-management.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/kyc-verification.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/kyc-verification.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/moderation.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/moderation.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/users.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/users.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/api/send-reset-email.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/api/send-reset-email.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/auth/signin.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/auth/signin.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/commodity/__tests__/commodities.test.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/commodity/__tests__/commodities.test.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/index.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/index.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/profile/consumer-edit.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/profile/consumer-edit.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/profile/index.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/profile/index.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/package-lock.json" beforeDir="false" afterPath="$PROJECT_DIR$/package-lock.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/services/authService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/authService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/services/types.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/types.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/payment/add-method.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/payment/add-method.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/payment/add-payment-method.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/payment/add-payment-method.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/profile/payment-methods.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/profile/payment-methods.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/__tests__/typingIndicatorService.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/__tests__/typingIndicatorService.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/adminService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/adminService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/apiEndpoints.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/apiEndpoints.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/locationService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/locationService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/paymentService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/paymentService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/profileService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/profileService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/services/typingIndicatorService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/typingIndicatorService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/supabase/functions/account/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/functions/account/index.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/supabase/functions/admin/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/functions/admin/index.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/supabase/functions/profile/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/functions/profile/index.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/supabase/functions/user-sync/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/functions/user-sync/index.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -61,27 +55,27 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "CidrDebugProfileConversion": "true",
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.cidr.known.project.marker": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.readMode.enableVisualFormatting": "true",
-    "cf.first.check.clang-format": "false",
-    "cidr.known.project.marker": "true",
-    "com.google.services.firebase.aqiPopupShown": "true",
-    "dart.analysis.tool.window.visible": "false",
-    "git-widget-placeholder": "Working-copy",
-    "ignore.virus.scanning.warn.message": "true",
-    "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "C:/Users/USER/AndroidStudioProjects/BrillPrime-expo",
-    "run.code.analysis.last.selected.profile": "pProject Default",
-    "settings.editor.selected.configurable": "device.explorer",
-    "show.migrate.to.gradle.popup": "false"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;CidrDebugProfileConversion&quot;: &quot;true&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.readMode.enableVisualFormatting&quot;: &quot;true&quot;,
+    &quot;cf.first.check.clang-format&quot;: &quot;false&quot;,
+    &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;com.google.services.firebase.aqiPopupShown&quot;: &quot;true&quot;,
+    &quot;dart.analysis.tool.window.visible&quot;: &quot;false&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;Working-copy&quot;,
+    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;C:/Users/USER/AndroidStudioProjects/BrillPrime-expo&quot;,
+    &quot;run.code.analysis.last.selected.profile&quot;: &quot;pProject Default&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;device.explorer&quot;,
+    &quot;show.migrate.to.gradle.popup&quot;: &quot;false&quot;
   }
-}]]></component>
+}</component>
   <component name="SpellCheckerSettings" RuntimeDictionaries="0" Folders="0" CustomDictionaries="0" DefaultDictionary="application-level" UseSingleDictionary="true" transferred="true" />
   <component name="TaskManager">
     <task active="true" id="Default" summary="Default task">

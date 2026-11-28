@@ -76,11 +76,11 @@ export const API_ENDPOINTS = {
 
   // Cart
   CART: {
-    GET: '/api/cart',
-    ADD: '/api/cart',
-    UPDATE: (itemId: string) => `/api/cart/${itemId}`,
-    REMOVE: (itemId: string) => `/api/cart/${itemId}`,
-    CLEAR: '/api/cart',
+    GET: '/functions/v1/cart-get',
+    ADD: '/functions/v1/cart-add',
+    UPDATE: (itemId: string) => `/functions/v1/cart-update/${encodeURIComponent(itemId)}`,
+    REMOVE: (itemId: string) => `/functions/v1/cart-delete/${encodeURIComponent(itemId)}`,
+    CLEAR: '/functions/v1/cart-delete',
   },
 
   // Orders
@@ -162,38 +162,41 @@ export const API_ENDPOINTS = {
   ADMIN: {
     ANNOUNCEMENTS: '/functions/v1/admin/announcements',
     MAINTENANCE: '/functions/v1/admin/maintenance',
+    ANALYTICS: '/functions/v1/admin/analytics',
     USERS: {
-      LIST: '/api/admin-users',
-      CREATE: '/api/admin-users',
+      LIST: '/functions/v1/admin/users',
+      CREATE: '/functions/v1/admin/users',
+      ACTION: '/functions/v1/admin/users/action',
     },
     DASHBOARD: {
-      OVERVIEW: '/api/admin-dashboard/overview',
-      ALERTS: '/api/admin-dashboard/alerts',
+      OVERVIEW: '/functions/v1/admin/system-metrics',
+      ALERTS: '/functions/v1/admin/system-metrics/alerts',
     },
     MODERATION: {
-      LIST: '/api/admin/moderation',
-      ACTION: (reportId: string) => `/api/admin/moderation/${reportId}/action`,
+      LIST: '/functions/v1/admin/moderation',
+      ACTION: (reportId: string) => `/functions/v1/admin/moderation/${reportId}/action`,
     },
     CONTROL_CENTER: {
-      DASHBOARD: '/api/admin/control-center',
-      ACTION: '/api/admin/control-center/action',
+      DASHBOARD: '/functions/v1/admin/system-metrics',
+      ACTION: '/functions/v1/admin/maintenance',
     },
     ESCROW: {
-      LIST: '/api/admin/escrow-management',
-      ACTION: (escrowId: string) => `/api/admin/escrow-management/${escrowId}/action`,
+      LIST: '/functions/v1/admin/escrow',
+      ACTION: (escrowId: string) => `/functions/v1/admin/escrow/${escrowId}/action`,
     },
     KYC: {
-      LIST: '/api/admin/kyc-verification',
+      LIST: '/functions/v1/admin/kyc',
+      ACTION: '/functions/v1/admin/kyc/action',
     },
     REPORTS: {
       FINANCIAL: '/api/admin/reports/financial',
       USER_GROWTH: '/api/admin/reports/user-growth',
       PERFORMANCE: '/api/admin/reports/performance',
-      EXPORT: (reportType: string) => `/api/admin/reports/export/${reportType}`,
+      EXPORT: '/functions/v1/admin/reports/export',
     },
     SYSTEM_METRICS: {
-      OVERVIEW: '/api/admin/system-metrics',
-      HEALTH: '/api/admin/system-metrics/health',
+      OVERVIEW: '/functions/v1/admin/system-metrics',
+      HEALTH: '/functions/v1/admin/system-metrics/health',
     },
   },
 

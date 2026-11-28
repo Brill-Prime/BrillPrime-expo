@@ -192,9 +192,11 @@ class ProfileService {
       return { success: false, error: 'Authentication required' };
     }
 
-    return apiClient.post<PaymentMethod>('/functions/v1/account/payment-methods', data, {
-      Authorization: `Bearer ${token}`,
-    });
+    void data;
+    return {
+      success: false,
+      error: 'Secure payment-provider tokenization is not configured. No payment details were sent.',
+    };
   }
 
   async updatePaymentMethod(paymentMethodId: string, data: {
@@ -206,6 +208,12 @@ class ProfileService {
     const token = await authService.getToken();
     if (!token) {
       return { success: false, error: 'Authentication required' };
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'accountNumber')) {
+      return {
+        success: false,
+        error: 'Raw bank account numbers cannot be stored or updated.',
+      };
     }
 
     return apiClient.put<PaymentMethod>(`/functions/v1/account/payment-methods/${encodeURIComponent(String(paymentMethodId))}`, data, {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -73,8 +73,9 @@ export default function AdminAnalytics() {
     "today" | "week" | "month" | "year"
   >("month");
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadAnalytics = async () => {
+  const loadAnalytics = useCallback(async () => {
     try {
       const token = await authService.getToken();
       if (!token) throw new Error("Admin authentication required");
@@ -84,10 +85,13 @@ export default function AdminAnalytics() {
       );
       if (!response.success) throw new Error(response.error || "Failed to load analytics");
       setAnalytics(response.data || null);
+      setLoadError(null);
     } catch (error) {
       console.error("Error loading analytics:", error);
+      setAnalytics(null);
+      setLoadError(error instanceof Error ? error.message : "Analytics are unavailable.");
     }
-  };
+  }, [timeRange]);
 
   useEffect(() => {
     const subscription = Dimensions.addEventListener("change", ({ window }) => {
@@ -119,6 +123,21 @@ export default function AdminAnalytics() {
   };
 
   const styles = getResponsiveStyles(screenData);
+
+  if (!analytics && loadError) {
+    return (
+      <View
+        style={[
+          styles.container,
+          { justifyContent: "center", alignItems: "center", padding: 24 },
+        ]}
+      >
+        <Text style={{ color: "white", textAlign: "center" }}>
+          Analytics are unavailable: {loadError}
+        </Text>
+      </View>
+    );
+  }
 
   if (!analytics) {
     return (

@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { handleCors, withCors } from '../_shared/cors.ts';
 import { FirebaseAuthError, requireFirebaseIdentity } from '../_shared/firebase-auth.ts';
+import { getFunctionPathSegments } from '../_shared/function-path.ts';
 import { createAdminClient } from '../_shared/supabase-admin.ts';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -67,7 +68,7 @@ serve(async (request) => {
     if (userError) throw userError;
     if (!user) return jsonResponse({ error: 'User profile not found' }, 404);
 
-    const segments = new URL(request.url).pathname.split('/').filter(Boolean).slice(3);
+    const segments = getFunctionPathSegments(request, 'account');
     const [resource, id, child] = segments;
     const body = request.method === 'GET' || request.method === 'DELETE'
       ? null
@@ -174,42 +175,23 @@ serve(async (request) => {
         if (type === 'card') {
           return jsonResponse({ error: 'Card details must be tokenized by a configured payment provider before saving' }, 422);
         }
-        const accountNumber = typeof method.accountNumber === 'string' ? method.accountNumber.replace(/\s/g, '') : '';
-        if (!/^\d{6,20}$/.test(accountNumber)) return jsonResponse({ error: 'A valid bank account number is required' }, 400);
-        const isDefault = method.isDefault === true;
-        if (isDefault) {
-          const { error } = await supabase.from('payment_methods').update({ is_default: false }).eq('user_id', user.id);
-          if (error) throw error;
-        }
-        const { data, error } = await supabase.from('payment_methods')
-          .insert({
-            user_id: user.id,
-            type,
-            account_number: accountNumber,
-            last_four: accountNumber.slice(-4),
-            bank_name: typeof method.accountName === 'string' ? method.accountName.trim() : null,
-            is_default: isDefault,
-          })
-          .select('id, type, last_four, card_brand, bank_name, is_default, created_at, updated_at')
-          .single();
-        if (error) throw error;
-        return jsonResponse(paymentMethodResponse(data), 201);
+        return jsonResponse({
+          error: 'Bank account details must be tokenized by a configured payment provider before saving',
+        }, 422);
       }
 
       if (id && request.method === 'PUT') {
         const method = body!;
+        if (Object.prototype.hasOwnProperty.call(method, 'accountNumber')) {
+          return jsonResponse({
+            error: 'Raw bank account numbers cannot be stored or updated',
+          }, 422);
+        }
         const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
         if (method.isDefault === true) {
           const { error } = await supabase.from('payment_methods').update({ is_default: false }).eq('user_id', user.id);
           if (error) throw error;
           updates.is_default = true;
-        }
-        if (method.accountNumber !== undefined) {
-          if (typeof method.accountNumber !== 'string') return jsonResponse({ error: 'Account number must be a string' }, 400);
-          const accountNumber = method.accountNumber.replace(/\s/g, '');
-          if (!/^\d{6,20}$/.test(accountNumber)) return jsonResponse({ error: 'A valid bank account number is required' }, 400);
-          updates.account_number = accountNumber;
-          updates.last_four = accountNumber.slice(-4);
         }
         if (method.accountName !== undefined) {
           if (typeof method.accountName !== 'string') return jsonResponse({ error: 'Account name must be a string' }, 400);

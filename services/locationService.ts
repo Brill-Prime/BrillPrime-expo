@@ -33,6 +33,8 @@ class LocationService {
   private currentLocation: LocationData | null = null;
   private previousLocation: LocationData | null = null;
   private movementHistory: LocationData[] = [];
+  private locationUserIdentity: string | null = null;
+  private locationUserId: string | null = null;
   private readonly MOVEMENT_THRESHOLD = 0.5; // meters - minimum distance to consider as movement
   private readonly HISTORY_SIZE = 5; // Keep last 5 locations for smoothing
 
@@ -679,7 +681,12 @@ class LocationService {
       const auth = await import("./authService");
       const user = await auth.authService.getStoredUser();
       if (!user?.id) {
+        this.locationUserIdentity = null;
+        this.locationUserId = null;
         console.warn("User ID not found, cannot broadcast location.");
+        return;
+      }
+      if (String(user.role).toLowerCase() !== "driver") {
         return;
       }
 
@@ -692,10 +699,23 @@ class LocationService {
         return;
       }
 
+      const firebaseUid = user.firebaseUid || user.uid || user.id;
+      if (this.locationUserIdentity !== firebaseUid || !this.locationUserId) {
+        const profile = await apiClient.get<{ id: string }>("/functions/v1/profile");
+        if (!profile.success || !profile.data?.id) {
+          this.locationUserIdentity = null;
+          this.locationUserId = null;
+          console.error("Unable to resolve the driver's database user ID:", profile.error || "Profile ID missing");
+          return;
+        }
+        this.locationUserIdentity = firebaseUid;
+        this.locationUserId = profile.data.id;
+      }
+
       // Update driver location in database
       const { error } = await supabase.from("driver_locations").upsert(
         {
-          driver_id: user.id,
+          driver_id: this.locationUserId,
           latitude: isFinite(location.latitude) ? location.latitude : 0,
           longitude: isFinite(location.longitude) ? location.longitude : 0,
           timestamp: new Date().toISOString(),

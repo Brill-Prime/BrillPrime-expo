@@ -125,7 +125,7 @@ class PaymentService {
     return apiClient.get('/functions/v1/account/payment-methods');
   }
 
-  // Add payment method (using profile endpoint from backend)
+  // Payment-method tokenization is unavailable until a provider is configured.
   async addPaymentMethod(data: {
     type: 'CARD' | 'BANK_TRANSFER';
     accountNumber?: string;
@@ -133,7 +133,11 @@ class PaymentService {
     accountName?: string;
     isDefault?: boolean;
   }): Promise<ApiResponse<{ message: string }>> {
-    return apiClient.post('/functions/v1/account/payment-methods', data);
+    void data;
+    return {
+      success: false,
+      error: 'Secure payment-provider tokenization is not configured. No payment details were sent.',
+    };
   }
 
   // Remove payment method (using profile endpoint from backend)

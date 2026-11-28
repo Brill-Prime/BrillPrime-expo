@@ -23,6 +23,7 @@ let notifyStatus: ((status: string, error?: Error) => void) | undefined;
 describe('TypingIndicatorService channel readiness', () => {
   beforeEach(() => {
     notifyStatus = undefined;
+    mockChannel.on.mockReturnValue(mockChannel);
     mockChannel.subscribe.mockImplementation((callback: typeof notifyStatus) => {
       notifyStatus = callback;
       return mockChannel;
@@ -68,5 +69,39 @@ describe('TypingIndicatorService channel readiness', () => {
     expect(
       jest.requireMock('../../config/supabase').supabase.removeChannel
     ).toHaveBeenCalled();
+  });
+
+  it('registers typing listeners before subscribing and removes listeners individually', async () => {
+    const callback = jest.fn();
+    const unsubscribe = typingIndicatorService.onTypingIndicator(callback);
+    const initializing = typingIndicatorService.initialize('conversation-3');
+
+    expect(mockChannel.on).toHaveBeenCalledWith(
+      'broadcast',
+      { event: 'typing' },
+      expect.any(Function),
+    );
+    expect(mockChannel.on.mock.invocationCallOrder[0]).toBeLessThan(
+      mockChannel.subscribe.mock.invocationCallOrder[0],
+    );
+
+    notifyStatus?.('SUBSCRIBED');
+    await initializing;
+
+    const receiveTyping = mockChannel.on.mock.calls[0][2];
+    const indicator = {
+      conversationId: 'conversation-3',
+      userId: 'user-2',
+      userName: 'Another user',
+      isTyping: true,
+      timestamp: '2026-01-01T00:00:00.000Z',
+    };
+    receiveTyping({ payload: indicator });
+    expect(callback).toHaveBeenCalledWith(indicator);
+
+    unsubscribe();
+    receiveTyping({ payload: indicator });
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(mockChannel.unsubscribe).not.toHaveBeenCalled();
   });
 });
