@@ -19,7 +19,7 @@
     "start:android:clear": "node scripts/clear-expo-cache.js && node scripts/start-expo.js --android --clear",
     "start:android:offline": "node scripts/clear-expo-cache.js && node scripts/start-expo.js --android --clear --offline-validation",
     "start:go": "expo start --go",
-    "start:android:go": "expo start --android --go"
+    "start:android:go": "node scripts/start-expo.js --android --go"
   },
   "jest": {
     "preset": "jest-expo"
@@ -100,7 +100,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "@testing-library/react-native": "^13.3.3",
+    "@testing-library/react-native": "^14.1.0",
     "@types/google.maps": "^3.58.1",
     "@types/react": "^19.1.10",
     "@types/react-native": "^0.72.8",
