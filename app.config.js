@@ -11,21 +11,34 @@ export default {
   icon: "./assets/images/logo.png",
   userInterfaceStyle: "light",
   scheme: "brillprime",
-  // Removed newArchEnabled: false to resolve warning about React Native's New Architecture
+  
+  // 1. Add updates configuration for EAS Update
+  updates: {
+    url: "https://u.expo.dev/aa9abbbe-13a1-44d5-91b0-b65256603d1b"
+  },
+
   splash: {
     image: "./assets/splash.png",
     resizeMode: "contain",
     backgroundColor: "#ffffff"
   },
   assetBundlePatterns: ["**/*"],
+  
   ios: {
     supportsTablet: true,
     bundleIdentifier: "com.brillprime.app",
+    runtimeVersion: {
+      policy: "appVersion"
+    },
+    // Add this infoPlist block:
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false
+    },
     config: {
       googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || ''
     }
-    // Removed googleServicesFile to prevent prebuild failure when file is not present.
   },
+  
   android: {
     predictiveBackGestureEnabled: true,
     adaptiveIcon: {
@@ -33,13 +46,15 @@ export default {
       backgroundColor: "#ffffff"
     },
     package: "com.brillprime.app",
+    // 3. Add Android runtime version string
+    runtimeVersion: "1.0.0",
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || ''
       }
     }
-    // Removed googleServicesFile to prevent prebuild failure when file is not present.
   },
+  
   web: {
     bundler: "metro",
     favicon: "./assets/images/logo.png",
@@ -61,11 +76,9 @@ export default {
           compileSdkVersion: 34,
           targetSdkVersion: 34,
           buildToolsVersion: "34.0.0"
-          // Removed newArchEnabled: false to resolve warning
         },
         ios: {
           deploymentTarget: "15.1"
-          // Removed newArchEnabled: false to resolve warning
         }
       }
     ]

@@ -241,6 +241,10 @@ export default function TransactionHistory() {
               key={transaction.id}
               style={styles.transactionCard}
               activeOpacity={0.7}
+              onPress={() => router.push({
+                pathname: '/transactions/[transactionId]',
+                params: { transactionId: transaction.id },
+              })}
             >
               <View style={styles.transactionContent}>
                 <View style={[

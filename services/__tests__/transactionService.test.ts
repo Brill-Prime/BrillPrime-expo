@@ -38,6 +38,26 @@ describe('transactionService', () => {
     expect(result.transactions).toHaveLength(1);
   });
 
+  it('loads a transaction by ID using the owner-scoped endpoint', async () => {
+    const transaction = { id: 'tx/1', amount: 25, type: 'payment' };
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      success: true,
+      data: transaction,
+    });
+
+    const result = await transactionService.getTransactionById('tx/1');
+
+    expect(apiClient.get).toHaveBeenCalledWith('/functions/v1/transactions/tx%2F1');
+    expect(result).toEqual({ success: true, transaction });
+  });
+
+  it('rejects an empty transaction ID without making a request', async () => {
+    const result = await transactionService.getTransactionById('  ');
+
+    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: false, error: 'Transaction ID is required' });
+  });
+
   it('subscribes to the authenticated user transactions and removes the channel', async () => {
     (apiClient.get as jest.Mock).mockResolvedValue({
       success: true,

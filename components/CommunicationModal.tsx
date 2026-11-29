@@ -10,7 +10,6 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { communicationService } from '../services/communicationService';
 
 interface CommunicationModalProps {
   visible: boolean;
@@ -60,55 +59,6 @@ export default function CommunicationModal({
         },
       ]
     );
-  };
-
-  const handleInAppCall = async () => {
-    try {
-      if (!orderId) {
-        Alert.alert('Error', 'Order information not available');
-        return;
-      }
-
-      // Get or create conversation for the order
-      const convResponse = await communicationService.getOrCreateConversation(orderId);
-      
-      if (!convResponse.success || !convResponse.data) {
-        Alert.alert('Error', 'Failed to initialize call');
-        return;
-      }
-
-      const conversationId = convResponse.data.id;
-      const participant = convResponse.data.participants.find(p => p.role === contactRole);
-      
-      if (!participant) {
-        Alert.alert('Error', 'Contact information not available');
-        return;
-      }
-
-      const callResponse = await communicationService.initiateCall(conversationId, participant.userId);
-
-      if (callResponse.success) {
-        Alert.alert(
-          'Voice Call',
-          `Starting voice call with ${contactName}...`,
-          [
-            { text: 'End Call', style: 'destructive', onPress: () => {
-              if (callResponse.data) {
-                communicationService.endCall(callResponse.data.id);
-              }
-            }},
-            { text: 'Continue', style: 'default' },
-          ]
-        );
-      } else {
-        Alert.alert('Error', callResponse.error || 'Failed to start call');
-      }
-
-      onClose();
-    } catch (error) {
-      console.error('Error initiating in-app call:', error);
-      Alert.alert('Error', 'Failed to start voice call. Please try again.');
-    }
   };
 
   const handleChatPress = () => {
@@ -171,20 +121,6 @@ export default function CommunicationModal({
                 <Text style={styles.optionTitle}>In-App Chat</Text>
                 <Text style={styles.optionSubtitle}>
                   Send messages and share updates
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color="#666" />
-            </TouchableOpacity>
-
-            {/* In-App Voice Call */}
-            <TouchableOpacity style={styles.optionButton} onPress={handleInAppCall}>
-              <View style={[styles.optionIcon, { backgroundColor: '#28a745' }]}>
-                <Ionicons name="call" size={24} color="#fff" />
-              </View>
-              <View style={styles.optionContent}>
-                <Text style={styles.optionTitle}>In-App Voice Call</Text>
-                <Text style={styles.optionSubtitle}>
-                  Voice call through the app
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color="#666" />

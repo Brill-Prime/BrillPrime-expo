@@ -34,10 +34,18 @@ serve(async (request) => {
     if (request.method === 'GET' && route === 'users') {
       const { data: users, error } = await supabase
         .from('users')
-        .select('id, full_name, email, phone_number, role, is_active, is_verified, created_at, updated_at')
+        .select('id, full_name, email, phone_number, role, is_active, created_at, updated_at')
         .order('created_at', { ascending: false })
         .limit(500);
       if (error) throw error;
+      const userIds = (users || []).map((record) => record.id);
+      const { data: kycProfiles, error: kycError } = userIds.length
+        ? await supabase.from('kyc_profiles').select('user_id, status').in('user_id', userIds)
+        : { data: [], error: null };
+      if (kycError) throw kycError;
+      const kycStatusByUserId = new Map(
+        (kycProfiles || []).map((profile) => [profile.user_id, String(profile.status || 'incomplete').toUpperCase()]),
+      );
       return jsonResponse({
         users: (users || []).map((record) => ({
           id: record.id,
@@ -46,9 +54,15 @@ serve(async (request) => {
           phone: record.phone_number || '',
           role: String(record.role || 'CONSUMER').toUpperCase(),
           status: record.is_active === false ? 'SUSPENDED' : 'ACTIVE',
-          kycStatus: record.is_verified ? 'APPROVED' : 'PENDING',
+          kycStatus: kycStatusByUserId.get(record.id) === 'VERIFIED'
+            ? 'APPROVED'
+            : kycStatusByUserId.get(record.id) === 'REJECTED'
+              ? 'REJECTED'
+              : kycStatusByUserId.get(record.id) === 'PENDING'
+                ? 'PENDING'
+                : 'INCOMPLETE',
           createdAt: record.created_at,
-          lastActive: record.updated_at,
+          lastActive: record.updated_at || record.created_at,
         })),
       });
     }
@@ -56,22 +70,25 @@ serve(async (request) => {
     if (request.method === 'POST' && route === 'users') {
       const userId = typeof body?.userId === 'string' ? body.userId : '';
       const action = typeof body?.action === 'string' ? body.action : '';
-      if (!userId || !['activate', 'suspend'].includes(action)) {
+      const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
+        !['activate', 'suspend'].includes(action)) {
         if (action === 'ban' || action === 'delete') {
           return jsonResponse({ error: 'Permanent user bans and deletion are not supported by the current user schema' }, 501);
         }
         return jsonResponse({ error: 'A valid user ID and action are required' }, 400);
       }
-      const isActive = action === 'activate';
-      const { data: updatedUser, error } = await supabase
-        .from('users')
-        .update({ is_active: isActive, updated_at: new Date().toISOString() })
-        .eq('id', userId)
-        .select('id')
-        .maybeSingle();
+      if (reason.length > 500) return jsonResponse({ error: 'Reason must be 500 characters or fewer' }, 400);
+
+      const { data: status, error } = await supabase.rpc('admin_set_user_status', {
+        p_admin_user_id: user.id,
+        p_target_user_id: userId,
+        p_action: action,
+        p_reason: reason || null,
+      });
       if (error) throw error;
-      if (!updatedUser) return jsonResponse({ error: 'User not found' }, 404);
-      return jsonResponse({ status: isActive ? 'ACTIVE' : 'SUSPENDED' });
+      if (!status) return jsonResponse({ error: 'User not found' }, 404);
+      return jsonResponse({ status });
     }
 
     if (request.method === 'GET' && route === 'kyc') {
@@ -131,30 +148,18 @@ serve(async (request) => {
         return jsonResponse({ error: 'Document IDs, a valid review action, and a rejection reason are required' }, 400);
       }
 
-      const expectedIds = new Set(documentIds);
-      const { data: existingDocuments, error: existingError } = await supabase.from('kyc_documents')
-        .select('id')
-        .in('id', [...expectedIds]);
-      if (existingError) throw existingError;
-      if ((existingDocuments || []).length !== expectedIds.size) {
-        return jsonResponse({ error: 'One or more KYC documents were not found' }, 404);
-      }
-
-      const { data: updated, error } = await supabase.from('kyc_documents')
-        .update({
-          verification_status: action === 'approve' ? 'approved' : 'rejected',
-          verified_at: new Date().toISOString(),
-          verified_by: user.id,
-          rejection_reason: action === 'reject' ? reason : null,
-          updated_at: new Date().toISOString(),
-        })
-        .in('id', [...expectedIds])
-        .select('id');
+      const { data: status, error } = await supabase.rpc('admin_review_kyc_documents', {
+        p_admin_user_id: user.id,
+        p_document_ids: [...new Set(documentIds)],
+        p_action: action,
+        p_reason: reason || null,
+      });
       if (error) throw error;
-      if ((updated || []).length !== expectedIds.size) {
-        return jsonResponse({ error: 'One or more KYC documents were not found' }, 404);
+      if (status === 'NOT_PENDING') {
+        return jsonResponse({ error: 'The KYC submission is not pending review' }, 409);
       }
-      return jsonResponse({ status: action === 'approve' ? 'APPROVED' : 'REJECTED' });
+      if (!status) return jsonResponse({ error: 'One or more KYC documents were not found' }, 404);
+      return jsonResponse({ status });
     }
 
     if (request.method === 'GET' && route === 'system-metrics') {
