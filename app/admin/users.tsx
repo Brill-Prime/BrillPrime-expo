@@ -15,36 +15,30 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { apiClient } from '../../services/api';
-import { authService } from '../../services/authService';
+import { adminService, type AdminUser } from '../../services/adminService';
 
-interface User {
-  id: string;
-  fullName: string;
-  email: string;
-  phone: string;
-  role: 'CONSUMER' | 'MERCHANT' | 'DRIVER';
-  status: 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'BANNED';
-  kycStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
-  createdAt: string;
-  lastActive: string;
-  totalOrders?: number;
-  totalSpent?: number;
-  rating?: number;
-}
+type User = AdminUser;
+
+type RoleFilter = 'all' | AdminUser['role'];
+type StatusFilter = 'all' | AdminUser['status'];
+const roleFilters: RoleFilter[] = ['all', 'CONSUMER', 'MERCHANT', 'DRIVER', 'ADMIN'];
+const statusFilters: StatusFilter[] = ['all', 'ACTIVE', 'SUSPENDED'];
 
 export default function AdminUserManagement() {
   const router = useRouter();
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [filteredUsers, setFilteredUsers] = useState<User[]>([]);
-  const [selectedRole, setSelectedRole] = useState<'all' | 'CONSUMER' | 'MERCHANT' | 'DRIVER'>('all');
-  const [selectedStatus, setSelectedStatus] = useState<'all' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'BANNED'>('all');
+  const [selectedRole, setSelectedRole] = useState<RoleFilter>('all');
+  const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [showUserModal, setShowUserModal] = useState(false);
   const [suspensionReason, setSuspensionReason] = useState('');
+  const [actionInProgress, setActionInProgress] = useState(false);
 
   useEffect(() => {
     const subscription = Dimensions.addEventListener('change', ({ window }) => {
@@ -82,26 +76,30 @@ export default function AdminUserManagement() {
   }, [users, selectedRole, selectedStatus, searchQuery]);
 
   const loadUsers = async () => {
+    if (users.length === 0) setLoading(true);
+    setLoadError(null);
     try {
-      const token = await authService.getToken();
-      if (!token) throw new Error('Admin authentication required');
-      const response = await apiClient.get<{ users: User[] }>('/functions/v1/admin/users', {
-        Authorization: `Bearer ${token}`,
-      });
+      const response = await adminService.getUsers();
       if (!response.success) throw new Error(response.error || 'Failed to load users');
       setUsers(response.data?.users || []);
     } catch (error) {
       console.error('Error loading users:', error);
+      setLoadError(error instanceof Error ? error.message : 'Failed to load users');
+    } finally {
+      setLoading(false);
     }
   };
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadUsers();
-    setRefreshing(false);
+    try {
+      await loadUsers();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
-  const handleUserAction = async (userId: string, action: 'activate' | 'suspend' | 'ban' | 'delete') => {
+  const handleUserAction = async (userId: string, action: 'activate' | 'suspend', reason?: string) => {
     Alert.alert(
       'Confirm Action',
       `Are you sure you want to ${action} this user?`,
@@ -109,35 +107,27 @@ export default function AdminUserManagement() {
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Confirm',
-          style: action === 'delete' || action === 'ban' ? 'destructive' : 'default',
+          style: action === 'suspend' ? 'destructive' : 'default',
           onPress: async () => {
+            if (actionInProgress) return;
+            setActionInProgress(true);
             try {
-              const token = await authService.getToken();
-              if (!token) throw new Error('Admin authentication required');
-              const response = await apiClient.post<{ status: string }>('/functions/v1/admin/users/action', {
-                userId,
-                action,
-                reason: suspensionReason,
-              }, {
-                Authorization: `Bearer ${token}`,
-              });
+              const response = await adminService.toggleUserBlock(userId, action === 'suspend', reason);
               if (!response.success) throw new Error(response.error || `Failed to ${action} user`);
 
-              setUsers(prev => prev.map(user =>
-                user.id === userId
-                  ? {
-                    ...user,
-                    status: action === 'activate' ? 'ACTIVE' : action === 'suspend' ? 'SUSPENDED' : 'BANNED'
-                  }
-                  : user
-              ));
+              const status: User['status'] = action === 'activate' ? 'ACTIVE' : 'SUSPENDED';
+              const updateUser = (user: User) => user.id === userId ? { ...user, status } : user;
+              setUsers(prev => prev.map(updateUser));
+              setSelectedUser(current => current ? updateUser(current) : current);
 
               Alert.alert('Success', `User ${action}d successfully`);
               setShowUserModal(false);
               setSuspensionReason('');
             } catch (error) {
               console.error(`Error ${action}ing user:`, error);
-              Alert.alert('Error', `Failed to ${action} user`);
+              Alert.alert('Error', error instanceof Error ? error.message : `Failed to ${action} user`);
+            } finally {
+              setActionInProgress(false);
             }
           }
         }
@@ -149,8 +139,6 @@ export default function AdminUserManagement() {
     switch (status) {
       case 'ACTIVE': return '#10b981';
       case 'SUSPENDED': return '#f59e0b';
-      case 'PENDING': return '#3b82f6';
-      case 'BANNED': return '#ef4444';
       default: return '#6b7280';
     }
   };
@@ -224,8 +212,8 @@ export default function AdminUserManagement() {
             <Text style={styles.statLabel}>Active</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{users.filter(u => u.status === 'PENDING').length}</Text>
-            <Text style={styles.statLabel}>Pending</Text>
+            <Text style={styles.statValue}>{users.filter(u => u.status === 'SUSPENDED').length}</Text>
+            <Text style={styles.statLabel}>Suspended</Text>
           </View>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>{users.filter(u => u.kycStatus === 'PENDING').length}</Text>
@@ -237,14 +225,14 @@ export default function AdminUserManagement() {
         <View style={styles.filterContainer}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
             <Text style={styles.filterLabel}>Role:</Text>
-            {['all', 'CONSUMER', 'MERCHANT', 'DRIVER'].map(role => (
+            {roleFilters.map(role => (
               <TouchableOpacity
                 key={role}
                 style={[
                   styles.filterButton,
                   selectedRole === role && styles.activeFilter
                 ]}
-                onPress={() => setSelectedRole(role as any)}
+                onPress={() => setSelectedRole(role)}
               >
                 <Text style={[
                   styles.filterButtonText,
@@ -258,14 +246,14 @@ export default function AdminUserManagement() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterRow}>
             <Text style={styles.filterLabel}>Status:</Text>
-            {['all', 'ACTIVE', 'SUSPENDED', 'PENDING', 'BANNED'].map(status => (
+            {statusFilters.map(status => (
               <TouchableOpacity
                 key={status}
                 style={[
                   styles.filterButton,
                   selectedStatus === status && styles.activeFilter
                 ]}
-                onPress={() => setSelectedStatus(status as any)}
+                onPress={() => setSelectedStatus(status)}
               >
                 <Text style={[
                   styles.filterButtonText,
@@ -280,7 +268,19 @@ export default function AdminUserManagement() {
 
         {/* Users List */}
         <View style={styles.usersList}>
-          {filteredUsers.map(user => (
+          {loadError && (
+            <View style={styles.errorCard}>
+              <Text style={styles.errorText}>{loadError}</Text>
+              <TouchableOpacity onPress={loadUsers}>
+                <Text style={styles.retryText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {loading ? (
+            <Text style={styles.emptyText}>Loading users...</Text>
+          ) : filteredUsers.length === 0 ? (
+            <Text style={styles.emptyText}>No users match these filters.</Text>
+          ) : filteredUsers.map(user => (
             <TouchableOpacity
               key={user.id}
               style={styles.userCard}
@@ -309,12 +309,6 @@ export default function AdminUserManagement() {
                 <Text style={styles.detailText}>Joined: {formatDate(user.createdAt)}</Text>
                 <Text style={styles.detailText}>Last Active: {formatDate(user.lastActive)}</Text>
                 <Text style={styles.detailText}>KYC: {user.kycStatus}</Text>
-                {user.rating && (
-                  <View style={styles.ratingContainer}>
-                    <Ionicons name="star" size={14} color="#ffc107" />
-                    <Text style={styles.ratingText}>{user.rating}</Text>
-                  </View>
-                )}
               </View>
             </TouchableOpacity>
           ))}
@@ -354,48 +348,36 @@ export default function AdminUserManagement() {
                   <Text style={styles.modalText}>KYC: {selectedUser.kycStatus}</Text>
                 </View>
 
-                {selectedUser.role === 'CONSUMER' && (
-                  <View style={styles.modalSection}>
-                    <Text style={styles.modalSectionTitle}>Consumer Stats</Text>
-                    <Text style={styles.modalText}>Total Orders: {selectedUser.totalOrders || 0}</Text>
-                    <Text style={styles.modalText}>Total Spent: ₦{(selectedUser.totalSpent || 0).toLocaleString()}</Text>
-                  </View>
-                )}
-
                 <View style={styles.modalActions}>
                   {selectedUser.status === 'ACTIVE' && (
-                    <TouchableOpacity
-                      style={[styles.actionButton, { backgroundColor: '#f59e0b' }]}
-                      onPress={() => {
-                        Alert.prompt(
-                          'Suspend User',
-                          'Enter suspension reason:',
-                          (reason) => {
-                            setSuspensionReason(reason || '');
-                            handleUserAction(selectedUser.id, 'suspend');
-                          }
-                        );
-                      }}
-                    >
-                      <Text style={styles.actionButtonText}>Suspend</Text>
-                    </TouchableOpacity>
+                    <>
+                      <TextInput
+                        style={styles.reasonInput}
+                        value={suspensionReason}
+                        onChangeText={setSuspensionReason}
+                        placeholder="Reason for suspension (optional)"
+                        maxLength={500}
+                        multiline
+                      />
+                      <TouchableOpacity
+                        style={[styles.actionButton, { backgroundColor: '#f59e0b' }]}
+                        onPress={() => handleUserAction(selectedUser.id, 'suspend', suspensionReason)}
+                        disabled={actionInProgress}
+                      >
+                        <Text style={styles.actionButtonText}>{actionInProgress ? 'Updating...' : 'Suspend'}</Text>
+                      </TouchableOpacity>
+                    </>
                   )}
 
                   {selectedUser.status === 'SUSPENDED' && (
                     <TouchableOpacity
                       style={[styles.actionButton, { backgroundColor: '#10b981' }]}
                       onPress={() => handleUserAction(selectedUser.id, 'activate')}
+                      disabled={actionInProgress}
                     >
-                      <Text style={styles.actionButtonText}>Activate</Text>
+                      <Text style={styles.actionButtonText}>{actionInProgress ? 'Updating...' : 'Activate'}</Text>
                     </TouchableOpacity>
                   )}
-
-                  <TouchableOpacity
-                    style={[styles.actionButton, { backgroundColor: '#ef4444' }]}
-                    onPress={() => handleUserAction(selectedUser.id, 'ban')}
-                  >
-                    <Text style={styles.actionButtonText}>Ban User</Text>
-                  </TouchableOpacity>
 
                   <TouchableOpacity
                     style={[styles.actionButton, { backgroundColor: '#3b82f6' }]}
@@ -582,21 +564,39 @@ const getResponsiveStyles = (screenData: any) => {
       borderTopColor: '#f3f4f6',
       paddingTop: 12,
     },
+    errorCard: {
+      backgroundColor: '#fef2f2',
+      borderRadius: 10,
+      padding: 16,
+      marginBottom: 16,
+    },
+    errorText: {
+      color: '#b91c1c',
+      marginBottom: 8,
+    },
+    retryText: {
+      color: 'rgb(11, 26, 81)',
+      fontWeight: '600',
+    },
+    emptyText: {
+      color: '#6b7280',
+      textAlign: 'center',
+      paddingVertical: 24,
+    },
+    reasonInput: {
+      minHeight: 44,
+      maxHeight: 100,
+      borderWidth: 1,
+      borderColor: '#d1d5db',
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      color: '#111827',
+    },
     detailText: {
       fontSize: isTablet ? 12 : isSmallScreen ? 10 : 11,
       color: '#6b7280',
       marginBottom: 4,
-    },
-    ratingContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginTop: 4,
-    },
-    ratingText: {
-      fontSize: 12,
-      color: '#ffc107',
-      marginLeft: 4,
-      fontWeight: '600',
     },
     modalOverlay: {
       flex: 1,

@@ -1,5 +1,6 @@
 import { supabase } from '../config/supabase';
 import { apiClient } from './api';
+import { API_ENDPOINTS } from './apiEndpoints';
 
 export interface TransactionRecord {
   id: string;
@@ -26,7 +27,7 @@ export const transactionService = {
   }> {
     try {
       const response = await apiClient.get<TransactionsResponse>(
-        `/functions/v1/transactions?page=${page}&limit=${limit}`
+        `${API_ENDPOINTS.TRANSACTIONS.LIST}?page=${page}&limit=${limit}`
       );
       if (!response.success || !response.data) {
         return { success: false, error: response.error || 'Unable to load transactions' };
@@ -34,6 +35,29 @@ export const transactionService = {
       return { success: true, transactions: response.data.payments };
     } catch (error) {
       console.error('Error loading transactions:', error);
+      return { success: false, error: String(error) };
+    }
+  },
+
+  async getTransactionById(transactionId: string): Promise<{
+    success: boolean;
+    transaction?: TransactionRecord;
+    error?: string;
+  }> {
+    if (!transactionId.trim()) {
+      return { success: false, error: 'Transaction ID is required' };
+    }
+
+    try {
+      const response = await apiClient.get<TransactionRecord>(
+        API_ENDPOINTS.TRANSACTIONS.BY_ID(transactionId)
+      );
+      if (!response.success || !response.data) {
+        return { success: false, error: response.error || 'Unable to load transaction' };
+      }
+      return { success: true, transaction: response.data };
+    } catch (error) {
+      console.error('Error loading transaction:', error);
       return { success: false, error: String(error) };
     }
   },

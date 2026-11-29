@@ -52,9 +52,37 @@ export interface AdminAnalytics {
   };
 }
 
+export interface AdminUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  role: 'CONSUMER' | 'MERCHANT' | 'DRIVER' | 'ADMIN';
+  status: 'ACTIVE' | 'SUSPENDED';
+  kycStatus: 'INCOMPLETE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+  lastActive: string;
+}
+
 class AdminService {
   private async getAdminToken(): Promise<string | null> {
     return authService.getToken();
+  }
+
+  async getUsers(): Promise<ApiResponse<{ users: AdminUser[] }>> {
+    const token = await this.getAdminToken();
+    if (!token) {
+      return { success: false, error: 'Admin authentication required' };
+    }
+
+    try {
+      return await apiClient.get<{ users: AdminUser[] }>(API_ENDPOINTS.ADMIN.USERS.LIST, {
+        Authorization: `Bearer ${token}`,
+      });
+    } catch (error) {
+      console.error('Get admin users error:', error);
+      return { success: false, error: 'Failed to fetch users' };
+    }
   }
 
   // Get system metrics
