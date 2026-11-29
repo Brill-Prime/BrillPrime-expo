@@ -47,7 +47,7 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "eslint-config-expo": "~10.0.0",
-    "expo": "~54.0.37",
+    "expo": "~58.1.0",
     "expo-asset": "~12.0.14",
     "expo-blur": "~15.0.7",
     "expo-build-properties": "~1.0.9",
