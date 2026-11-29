@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -41,30 +41,15 @@ export default function RoleSelection() {
     return () => subscription?.remove();
   }, []);
 
-  const checkPendingRoleSwitch = useCallback(async () => {
-    try {
-      const pendingRole = await AsyncStorage.getItem('pendingRoleSwitch');
-      if (pendingRole) {
-        await handleSelect(pendingRole as UserRole);
-      }
-    } catch (error) {
-      console.error('Error checking pending role switch:', error);
-    }
-  }, []);
-
-  useEffect(() => {
-    checkPendingRoleSwitch();
-  }, [checkPendingRoleSwitch]);
-
   const proceedToAuth = async (role: UserRole) => {
     try {
       const storedEmail = await AsyncStorage.getItem("userEmail");
+      const authRoute = storedEmail ? "/auth/signin" : "/auth/signup";
 
-      if (storedEmail) {
-        router.push("/auth/signin");
-      } else {
-        router.push("/auth/signup");
-      }
+      router.push({
+        pathname: authRoute,
+        params: { roleSelectionComplete: "true", role },
+      });
     } catch (error) {
       console.error("Error in proceedToAuth:", error);
       Alert.alert("Error", "Failed to proceed with authentication. Please try again.");

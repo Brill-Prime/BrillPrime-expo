@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAlert } from "../../components/AlertProvider";
 import EmailIcon from '../../components/EmailIcon';
 import LockIcon from '../../components/LockIcon';
+import { useRoleSelectionGate } from "../../hooks/useRoleSelectionGate";
 
 // Import authService here to ensure it's available for checkRedirectAuth
 import { authService } from '../../services/authService';
@@ -24,6 +25,7 @@ import { authService } from '../../services/authService';
 export default function SignIn() {
   const router = useRouter();
   const { showError, showConfirmDialog } = useAlert();
+  const { isAllowed: hasRoleSelection, selectedRole } = useRoleSelectionGate();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
@@ -74,11 +76,12 @@ export default function SignIn() {
   }, [router, showError]);
 
   useEffect(() => {
+    if (!hasRoleSelection) return;
     const checkAuthAndRedirect = async () => {
       await checkRedirectAuth();
     };
     checkAuthAndRedirect();
-  }, [router, checkRedirectAuth]);
+  }, [checkRedirectAuth, hasRoleSelection]);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -100,19 +103,14 @@ export default function SignIn() {
       return;
     }
 
-    // Check if user has selected a role first
-    const selectedRole = await AsyncStorage.getItem("selectedRole") as 'consumer' | 'merchant' | 'driver' | null;
-    if (!selectedRole) {
-      showConfirmDialog(
-        "Role Required",
-        "Please select your role first.",
-        () => router.replace("/auth/role-selection")
-      );
+    if (!hasRoleSelection || !selectedRole) {
+      router.replace("/auth/role-selection");
       setLoading(false); // Reset loading state
       return;
     }
 
     try {
+      await AsyncStorage.setItem("selectedRole", selectedRole);
       const authResponse = await authService.signInWithEmail({
         email: formData.email,
         password: formData.password
@@ -160,7 +158,10 @@ export default function SignIn() {
         showConfirmDialog(
           "Account Not Found",
           "No account found with this email. Would you like to sign up?",
-          () => router.push("/auth/signup")
+          () => router.push({
+            pathname: "/auth/signup",
+            params: { roleSelectionComplete: "true" },
+          })
         );
       } else {
         showError("Sign In Failed", errorMessage);
@@ -176,17 +177,13 @@ export default function SignIn() {
       setLoading(true);
 
       // Check if user has selected a role first
-      const selectedRole = await AsyncStorage.getItem("selectedRole");
-      if (!selectedRole) {
-        showConfirmDialog(
-          "Role Required",
-          "Please select your role first.",
-          () => router.replace("/auth/role-selection")
-        );
+      if (!hasRoleSelection || !selectedRole) {
+        router.replace("/auth/role-selection");
         setLoading(false);
         return;
       }
 
+      await AsyncStorage.setItem("selectedRole", selectedRole);
       console.log(`Starting ${provider} sign-in with role:`, selectedRole);
 
       let response;
@@ -256,6 +253,8 @@ export default function SignIn() {
   };
 
   const styles = getResponsiveStyles(screenData);
+
+  if (!hasRoleSelection) return null;
 
   return (
     <KeyboardAvoidingView
@@ -365,7 +364,10 @@ export default function SignIn() {
           {/* Sign Up Link */}
           <View style={styles.signUpContainer}>
             <Text style={styles.signUpText}>Don&apos;t have an account? </Text>
-            <TouchableOpacity onPress={() => router.push("/auth/signup")}>
+            <TouchableOpacity onPress={() => router.push({
+              pathname: "/auth/signup",
+              params: { roleSelectionComplete: "true" },
+            })}>
               <Text style={styles.signUpLink}>Sign Up</Text>
             </TouchableOpacity>
           </View>

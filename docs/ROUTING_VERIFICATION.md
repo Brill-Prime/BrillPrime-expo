@@ -12,13 +12,13 @@ Comprehensive verification of all app routing and navigation flows.
 - ✅ Includes all necessary providers (Theme, App, Notification, Auth, Merchant, Alert)
 - ✅ Error boundary implemented
 - ✅ Offline banner and notification banner
-- ✅ Auth state handler for automatic routing
+- ✅ Splash route handles first-run onboarding and authenticated startup
 
 ### Registered Screens
 1. ✅ `index` - Splash screen
-2. ✅ `auth` - Auth flow (signin, signup, forgot-password, reset-password, otp-verification, role-selection)
+2. ✅ `auth` - Auth flow (signin, signup, forgot-password, verify-email, role-selection)
 3. ✅ `home` - Home screens (consumer, merchant, driver)
-4. ✅ `onboarding` - Onboarding screens (screen1, screen2, screen3)
+4. ✅ `onboarding` - Onboarding screens (screen1, screen2, screen3, get-started)
 5. ✅ `merchant` - Merchant-specific screens
 6. ⚠️ `(tabs)` - Referenced but not implemented (may need removal or implementation)
 
@@ -27,33 +27,25 @@ Comprehensive verification of all app routing and navigation flows.
 ### 1. Initial App Launch Flow ✅
 ```
 Splash Screen (app/index.tsx)
-  ↓
-  Check hasSeenOnboarding
-  ↓
-  ├─ No → Onboarding Screen 1
-  │         ↓
-  │       Onboarding Screen 2
-  │         ↓
-  │       Onboarding Screen 3
-  │         ↓
-  │       Role Selection
+  ↓ (Visible for at least 5 seconds; waits for auth initialization)
+  ├─ Onboarding incomplete → Onboarding Screen 1
+  │                           ↓
+  │                         Onboarding Screen 2
+  │                           ↓
+  │                         Onboarding Screen 3
+  │                           ↓
+  │                         Get Started
+  │                           ↓
+  │                         Role Selection
   │
-  └─ Yes → Check selectedRole
-            ↓
-            ├─ No → Role Selection
-            │
-            └─ Yes → Check Authentication
-                      ↓
-                      ├─ Not Authenticated → Check userEmail
-                      │                       ↓
-                      │                       ├─ Exists → Sign In
-                      │                       └─ None → Sign Up
-                      │
-                      └─ Authenticated → Route to Home (based on role)
-                                         ↓
-                                         ├─ Consumer → /home/consumer
-                                         ├─ Merchant → /home/merchant
-                                         └─ Driver → /home/driver
+  ├─ Onboarding complete, unauthenticated → Role Selection
+  │                                           ↓
+  │                                         Sign In or Sign Up
+  │
+  └─ Authenticated → Route to Home using authenticated role
+                     ├─ Consumer → /home/consumer
+                     ├─ Merchant → /home/merchant
+                     └─ Driver → /home/driver
 ```
 
 ### 2. Onboarding Flow ✅
@@ -63,8 +55,9 @@ Splash Screen (app/index.tsx)
 /onboarding/screen2
   ↓ (Next button)
 /onboarding/screen3
-  ↓ (Get Started button)
-  Sets hasSeenOnboarding = true
+  ↓ (Next button)
+/onboarding/get-started
+  ↓ (Get Started button; sets hasSeenOnboarding = true)
   ↓
 /auth/role-selection
 ```
@@ -72,13 +65,16 @@ Splash Screen (app/index.tsx)
 **Files:**
 - ✅ `app/onboarding/screen1.tsx` - Implemented with animations
 - ✅ `app/onboarding/screen2.tsx` - Implemented with animations
-- ✅ `app/onboarding/screen3.tsx` - Implemented with AsyncStorage save
+- ✅ `app/onboarding/screen3.tsx` - Final onboarding slide
+- ✅ `app/onboarding/get-started.tsx` - Marks onboarding complete and opens role selection
 
 ### 3. Role Selection Flow ✅
 ```
 /auth/role-selection
   ↓ (Select role: Consumer/Merchant/Driver)
   Saves selectedRole to AsyncStorage
+  ↓
+  Passes role-selection confirmation to the auth route
   ↓
   Check if userEmail exists
   ↓
@@ -87,7 +83,8 @@ Splash Screen (app/index.tsx)
 ```
 
 **File:**
-- ✅ `app/auth/role-selection.tsx` - Implemented with role cards
+- ✅ `app/auth/role-selection.tsx` - Role selection before auth
+- ✅ `hooks/useRoleSelectionGate.ts` - Redirects direct auth visits back to role selection
 
 ### 4. Sign Up Flow ✅
 ```
@@ -98,7 +95,7 @@ Splash Screen (app/index.tsx)
   ↓
   Creates account via authService
   ↓
-  ├─ Success → /auth/otp-verification
+  ├─ Success → /auth/verify-email
   └─ Error → Show error message
 ```
 

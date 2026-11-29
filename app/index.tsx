@@ -1,34 +1,33 @@
-
 import React, { useEffect, useRef, useState } from "react";
-import { Text, View, StyleSheet, Animated, Image, ActivityIndicator, Platform } from "react-native";
+import { Text, View, StyleSheet, Animated, Image, Platform } from "react-native";
 import { useRouter } from "expo-router";
-import * as SplashScreen from 'expo-splash-screen';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SplashScreen from "expo-splash-screen";
+import { useAuth } from "../contexts/AuthContext";
 
 void SplashScreen.preventAutoHideAsync().catch((error) => {
   console.warn("Failed to keep native splash screen visible:", error);
 });
 
+const HOME_ROUTES = {
+  consumer: "/home/consumer",
+  merchant: "/home/merchant",
+  driver: "/home/driver",
+} as const;
+
+const isHomeRole = (value: string): value is keyof typeof HOME_ROUTES =>
+  Object.prototype.hasOwnProperty.call(HOME_ROUTES, value);
+
 export default function SplashScreenComponent() {
   const router = useRouter();
+  const { isAuthenticated, isLoading, role } = useAuth();
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.8)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [hasShownForFiveSeconds, setHasShownForFiveSeconds] = useState(false);
 
   useEffect(() => {
-    let isMounted = true;
-    const useNativeDriver = Platform.OS !== 'web';
-
-    // Fade in animation
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 500,
-      useNativeDriver,
-    }).start();
-
-    // Continuous pulse animation
+    const useNativeDriver = Platform.OS !== "web";
     const pulseAnimation = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -43,90 +42,81 @@ export default function SplashScreenComponent() {
         }),
       ])
     );
+
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 500,
+      useNativeDriver,
+    }).start();
     pulseAnimation.start();
 
-    const checkAuthState = async () => {
-      if (!isMounted) return;
+    const splashTimer = setTimeout(() => setHasShownForFiveSeconds(true), 5000);
+    void SplashScreen.hideAsync().catch((error) => {
+      console.warn("Failed to hide native splash screen:", error);
+    });
 
+    return () => {
+      clearTimeout(splashTimer);
+      pulseAnimation.stop();
+    };
+  }, [fadeAnim, pulseAnim]);
+
+  useEffect(() => {
+    if (!hasShownForFiveSeconds || isLoading) return;
+
+    let isMounted = true;
+    const navigateFromSplash = async () => {
       try {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        await SplashScreen.hideAsync();
+        const hasSeenOnboarding =
+          (await AsyncStorage.getItem("hasSeenOnboarding")) === "true";
+        if (!isMounted) return;
+
+        if (!hasSeenOnboarding) {
+          router.replace("/onboarding/screen1");
+          return;
+        }
+
+        if (isAuthenticated && role && isHomeRole(role)) {
+          router.replace(HOME_ROUTES[role]);
+          return;
+        }
+
+        router.replace("/auth/role-selection");
       } catch (error) {
-        console.error('Error checking auth state:', error);
-        setError(error instanceof Error ? error.message : 'Unknown error');
-        if (isMounted) {
-          // On error, start fresh with onboarding
-          router.replace('/onboarding/screen1');
-        }
-      } finally {
-        if (isMounted) {
-          await SplashScreen.hideAsync();
-          setIsLoading(false);
-        }
+        console.error("Unable to resolve startup route:", error);
+        if (isMounted) router.replace("/onboarding/screen1");
       }
     };
 
-    checkAuthState();
-
+    void navigateFromSplash();
     return () => {
       isMounted = false;
-      pulseAnimation.stop();
     };
-  }, [router, fadeAnim, scaleAnim, pulseAnim]);
-
-  if (error) {
-    return (
-      <View style={styles.container}>
-        <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={styles.errorText}>Error: {error}</Text>
-          <Text 
-            style={styles.retryText} 
-            onPress={() => {
-              setError(null);
-              setIsLoading(true);
-              router.replace('/onboarding/screen1');
-            }}
-          >
-            Tap to continue
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <Animated.View
-          style={[
-            styles.logoContainer,
-            {
-              opacity: fadeAnim,
-              transform: [
-                { scale: pulseAnim }
-              ],
-            },
-          ]}
-        >
-          {logoFailed ? (
-            <Text style={{ color: '#2563eb', fontSize: 48, fontWeight: 'bold' }}>BP</Text>
-          ) : (
-            <Image
-              source={require('../assets/images/logo.png')}
-              style={styles.logoImage}
-              resizeMode="contain"
-              onError={() => setLogoFailed(true)}
-              accessibilityLabel="BrillPrime Logo"
-            />
-          )}
-        </Animated.View>
-      </View>
-    );
-  }
+  }, [hasShownForFiveSeconds, isAuthenticated, isLoading, role, router]);
 
   return (
     <View style={styles.container}>
-      <Text>Initializing...</Text>
+      <Animated.View
+        style={[
+          styles.logoContainer,
+          {
+            opacity: fadeAnim,
+            transform: [{ scale: pulseAnim }],
+          },
+        ]}
+      >
+        {logoFailed ? (
+          <Text style={styles.fallbackLogo}>BP</Text>
+        ) : (
+          <Image
+            source={require("../assets/images/logo.png")}
+            style={styles.logoImage}
+            resizeMode="contain"
+            onError={() => setLogoFailed(true)}
+            accessibilityLabel="BrillPrime Logo"
+          />
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -137,52 +127,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     justifyContent: "center",
     alignItems: "center",
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
   },
   logoContainer: {
     alignItems: "center",
     justifyContent: "center",
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   logoImage: {
     width: 200,
     height: 200,
   },
-  loadingContainer: {
-    marginTop: 32,
-    alignItems: "center",
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 14,
-    color: '#6b7280',
-    fontFamily: 'Montserrat-Regular',
-  },
-  errorText: {
-    color: '#dc2626',
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 12,
-    textAlign: 'center',
-    paddingHorizontal: 20,
-    fontFamily: 'Montserrat-SemiBold',
-    lineHeight: 24,
-  },
-  retryText: {
-    color: '#3b82f6',
-    fontSize: 16,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-    fontFamily: 'Montserrat-SemiBold',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    backgroundColor: '#eff6ff',
-    borderRadius: 8,
-    overflow: 'hidden',
+  fallbackLogo: {
+    color: "#2563eb",
+    fontSize: 48,
+    fontWeight: "bold",
   },
 });
