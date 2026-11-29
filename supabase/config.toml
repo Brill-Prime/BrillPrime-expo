@@ -341,8 +341,8 @@ enabled = false
 
 # Use Firebase Auth as a third-party provider alongside Supabase Auth.
 [auth.third_party.firebase]
-enabled = false
-# project_id = "my-firebase-project"
+enabled = true
+project_id = "brillprimefirebase"
 
 # Use Auth0 as a third-party provider alongside Supabase Auth.
 [auth.third_party.auth0]
@@ -426,6 +426,9 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.user-sync]
+verify_jwt = false
+
+[functions.firebase-claims]
 verify_jwt = false
 
 [functions.cart-add]
