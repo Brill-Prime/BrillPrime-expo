@@ -2,14 +2,23 @@ name: EAS Build — iOS
 
 on:
   push:
-    branches: ["Working-copy"]
-  pull_request:
-    branches: ["Working-copy"]
+    branches:
+      - Working-copy
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "**/*.mdx"
+      - "**/*.rst"
+      - "docs/**"
+      - "documentation/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
 
 jobs:
   eas-build-ios:
     name: EAS Build — iOS Simulator
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/Working-copy')
 
     steps:
       - name: Checkout repository
@@ -27,9 +36,10 @@ jobs:
         with:
           node-version: "20"
           cache: "npm"
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
         env:
           EXPO_NO_DEPENDENCY_VALIDATION: "1"
 
