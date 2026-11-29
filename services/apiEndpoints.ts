@@ -85,6 +85,10 @@ export const API_ENDPOINTS = {
     HISTORY: '/functions/v1/transactions',
     REFUND: '/functions/v1/payment-process/refund',
   },
+  TRANSACTIONS: {
+    LIST: '/functions/v1/transactions',
+    BY_ID: (id: string) => `/functions/v1/transactions/${encodeURIComponent(id)}`,
+  },
 
   // Escrow
   ESCROW: {

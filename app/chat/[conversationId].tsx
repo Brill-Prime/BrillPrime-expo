@@ -196,45 +196,6 @@ export default function ChatScreen() {
     }
   };
 
-  const initiateCall = async () => {
-    if (!conversation?.participants[1]) return;
-
-    try {
-      Alert.alert(
-        'Call',
-        `Call ${conversation.participants[1].name}?`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Call',
-            onPress: async () => {
-              try {
-                const participantId = conversation?.participants[1].userId;
-                if (!participantId) {
-                  Alert.alert('Error', 'Participant not available');
-                  return;
-                }
-
-                const response = await communicationService.initiateCall(conversationId as string, participantId);
-                if (response.success && response.data) {
-                  Alert.alert('Calling...', `Calling ${conversation.participants[1].name}`);
-                } else {
-                  Alert.alert('Error', 'Failed to initiate call');
-                }
-              } catch (error) {
-                console.error('Initiate call error:', error);
-                Alert.alert('Error', 'Failed to initiate call');
-              }
-            }
-          }
-        ]
-      );
-    } catch (error) {
-      console.error('Error initiating call:', error);
-      Alert.alert('Error', 'Failed to initiate call');
-    }
-  };
-
   const handleTyping = (text: string) => {
     if (!user) return;
 
@@ -363,9 +324,6 @@ export default function ChatScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity onPress={initiateCall} style={styles.callButton}>
-          <Ionicons name="call" size={24} color="#fff" />
-        </TouchableOpacity>
       </View>
 
       {/* Messages */}
