@@ -4,6 +4,7 @@ import { authService } from '../services/authService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth } from '../config/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
+import { prepareSupabaseRealtimeAuth } from '../config/supabase';
 
 interface User {
   id: string;
@@ -73,6 +74,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authService.getStoredUser(),
       ]);
       const firebaseToken = await firebaseUser.getIdToken();
+      await prepareSupabaseRealtimeAuth(firebaseUser);
       const requestedRole = storedRole || (userData as User | null)?.role;
       let resolvedRole = requestedRole;
       let normalizedUser = userData as User | null;

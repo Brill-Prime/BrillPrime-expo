@@ -1,8 +1,22 @@
 name: "CodeQL Advanced"
 
 "on":
-  push: {}
-  pull_request: {}
+  push:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "**/*.mdx"
+      - "**/*.rst"
+      - "docs/**"
+      - "documentation/**"
+  pull_request:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "**/*.mdx"
+      - "**/*.rst"
+      - "docs/**"
+      - "documentation/**"
   schedule:
     - cron: "27 12 * * 6"
   workflow_dispatch: {}

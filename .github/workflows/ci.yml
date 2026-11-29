@@ -1,6 +1,23 @@
 name: CI
 
-"on": [push, pull_request, workflow_dispatch]
+"on":
+  push:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "**/*.mdx"
+      - "**/*.rst"
+      - "docs/**"
+      - "documentation/**"
+  pull_request:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "**/*.mdx"
+      - "**/*.rst"
+      - "docs/**"
+      - "documentation/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +32,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run lint
 
   typecheck:
@@ -27,7 +45,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run typecheck
 
   unit-tests:
@@ -39,7 +58,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run test:unit
 
   integration-tests:
@@ -51,7 +71,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm run test:integration
 
   expo-export:
@@ -63,7 +84,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npx expo export --platform all --output-dir dist
         env:
           EXPO_NO_DEPENDENCY_VALIDATION: "1"
@@ -77,11 +99,24 @@ jobs:
         with:
           node-version: "20"
           cache: npm
+          cache-dependency-path: package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - run: npm ci --no-audit --no-fund
+      
+      # Added Gradle Cache Step to prevent network dropouts / 429 rate limit errors
+      - name: Cache Gradle Wrapper and Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle', 'android/**/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: ./gradlew assembleDebug
         working-directory: android
         env:
@@ -96,7 +131,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npx expo prebuild --platform ios --no-install --clean
         env:
           EXPO_NO_DEPENDENCY_VALIDATION: "1"
@@ -112,7 +148,8 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - run: npm ci --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm ci --prefer-offline --no-audit --no-fund
       # Existing high-severity Expo/Firebase advisories remain visible; critical production advisories block CI.
       - name: Fail on critical production dependency advisories
         run: npm run security:audit

@@ -143,6 +143,31 @@ Then verify in Supabase Dashboard → Database → Replication that these tables
 
 In Supabase Dashboard → Authentication → Providers, configure Firebase as a third-party auth provider using the same Firebase project ID used by the app and Edge Functions. This is required because direct database queries and Realtime use Firebase ID tokens.
 
+### Firebase custom claim required by Supabase Realtime
+
+Supabase Realtime requires `role: "authenticated"` and `exp` in Firebase ID tokens. Firebase tokens do not contain `role` by default.
+
+1. Generate a Firebase Admin service-account key and set `FIREBASE_SERVICE_ACCOUNT` as a server-only secret.
+2. Set the same secret on Supabase:
+
+```bash
+supabase secrets set FIREBASE_SERVICE_ACCOUNT="$(cat firebase-service-account.json)"
+```
+
+3. Deploy the claim endpoint:
+
+```bash
+supabase functions deploy firebase-claims --project-ref your-project-ref
+```
+
+4. Apply the claim to existing Firebase users:
+
+```bash
+npm run firebase:set-realtime-claims
+```
+
+Existing signed-in users must force-refresh their Firebase token after the claim is assigned. The app does this automatically when it sees that a token lacks the required claim.
+
 Also configure any Supabase Auth providers the application actually uses:
 
 1. **Email** - Enable

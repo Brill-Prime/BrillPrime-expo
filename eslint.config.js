@@ -9,7 +9,7 @@ module.exports = defineConfig([
   },
   {
     rules: {
-      'import/no-unresolved': ['error', { ignore: ['^https?://'] }],
+      'import/no-unresolved': ['error', { ignore: ['^https?://', '^npm:'] }],
     },
   },
   {
