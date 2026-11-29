@@ -22,12 +22,5 @@ ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users can view their own transactions" ON public.transactions;
 CREATE POLICY "Users can view their own transactions"
-  ON public.transactions FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public.users
-      WHERE users.id = transactions.user_id
-        AND users.firebase_uid = auth.uid()::text
-    )
-  );
+  ON public.transactions FOR SELECT TO authenticated
+  USING (user_id = (SELECT app_private.current_user_profile_id()));

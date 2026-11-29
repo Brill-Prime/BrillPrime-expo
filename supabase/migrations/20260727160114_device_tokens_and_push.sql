@@ -21,7 +21,7 @@ CREATE EXTENSION IF NOT EXISTS pg_net;
 -- 3. Human-readable status labels used in push body
 CREATE OR REPLACE FUNCTION order_status_label(status TEXT)
 RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE status
+  SELECT CASE LOWER(status)
     WHEN 'pending'    THEN 'Order placed — waiting for confirmation'
     WHEN 'accepted'   THEN 'Order confirmed by merchant'
     WHEN 'preparing'  THEN 'Merchant is preparing your order'
@@ -65,9 +65,9 @@ BEGIN
   v_edge := v_url || '/functions/v1/send-push-notification';
 
   -- Notify consumer on every status change
-  IF NEW.consumer_id IS NOT NULL THEN
+  IF NEW.user_id IS NOT NULL THEN
     v_payload := jsonb_build_object(
-      'user_id', NEW.consumer_id,
+      'user_id', NEW.user_id,
       'title',   'Order Update',
       'body',    v_label,
       'data',    jsonb_build_object(

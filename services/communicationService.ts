@@ -24,6 +24,8 @@ export interface ChatMessage {
   }>;
 }
 
+type ChatAttachment = NonNullable<ChatMessage['attachments']>[number];
+
 export interface Conversation {
   id: string;
   orderId: string;
@@ -117,23 +119,20 @@ class CommunicationService {
         }
       }
 
-      if (sender) {
-        const chatMessage: ChatMessage = {
-          id: messageData.id,
-          conversationId: messageData.conversation_id,
-          senderId: messageData.sender_id,
-          senderName: sender.full_name || 'Unknown',
-          senderRole: sender.role as 'consumer' | 'merchant' | 'driver',
-          message: messageData.message,
-          messageType: messageData.message_type || 'text',
-          timestamp: messageData.created_at,
-          read: messageData.read || false,
-          attachments: messageData.attachments ? JSON.parse(messageData.attachments) : undefined,
-        };
+      const chatMessage: ChatMessage = {
+        id: messageData.id,
+        conversationId: messageData.conversation_id,
+        senderId: messageData.sender_id,
+        senderName: sender?.full_name || 'Unknown',
+        senderRole: (sender?.role || 'consumer') as 'consumer' | 'merchant' | 'driver',
+        message: messageData.message,
+        messageType: messageData.message_type || 'text',
+        timestamp: messageData.created_at,
+        read: messageData.read || false,
+        attachments: await this.resolveAttachmentUrls(messageData.attachments, messageData.conversation_id),
+      };
 
-        // Notify all message callbacks
-        this.messageCallbacks.forEach((callback) => callback(chatMessage));
-      }
+      this.messageCallbacks.forEach((callback) => callback(chatMessage));
     } catch (error) {
       console.error('Error handling new message:', error);
     }
@@ -188,7 +187,6 @@ class CommunicationService {
           created_at,
           updated_at
         `)
-        .or(`consumer_id.eq.${userId},merchant_id.eq.${userId},driver_id.eq.${userId}`)
         .order('last_message_at', { ascending: false });
 
       if (error) {
@@ -200,7 +198,6 @@ class CommunicationService {
         return { success: true, data: [] };
       }
 
-      // OPTIMIZATION: Batch-fetch all unique participant IDs
       const allParticipantIds = new Set<string>();
       conversations.forEach(conv => {
         if (conv.consumer_id) allParticipantIds.add(conv.consumer_id);
@@ -235,7 +232,11 @@ class CommunicationService {
       // Transform to Conversation format (no more N+1 queries!)
       const formattedConversations = conversations.map((conv) => {
         // Build participants from cached user data
-        const participantIds = [conv.consumer_id, conv.merchant_id, conv.driver_id].filter(Boolean);
+        const participantIds = [
+          conv.consumer_id,
+          conv.merchant_id,
+          conv.driver_id,
+        ].filter(Boolean);
         const participants = participantIds.map(pId => {
           const user = usersMap.get(pId);
           return {
@@ -303,14 +304,18 @@ class CommunicationService {
       }
 
       // Fetch order to get participants
-      const { data: order } = await supabase
+      const { data: order, error: orderError } = await supabase
         .from('orders')
-        .select('user_id, merchant_id')
+        .select('user_id, merchant:merchants(user_id)')
         .eq('id', orderId)
-        .single();
+        .maybeSingle();
 
-      if (!order) {
-        return { success: false, error: 'Order not found' };
+      if (orderError || !order) {
+        return { success: false, error: orderError?.message || 'Order not found' };
+      }
+      const merchantUserId = order.merchant[0]?.user_id;
+      if (!merchantUserId) {
+        return { success: false, error: 'Order merchant profile not found' };
       }
 
       // Create new conversation
@@ -319,7 +324,7 @@ class CommunicationService {
         .insert({
           order_id: orderId,
           consumer_id: order.user_id,
-          merchant_id: order.merchant_id,
+          merchant_id: merchantUserId,
           driver_id: null, // Will be set when driver is assigned
         })
         .select()
@@ -375,7 +380,7 @@ class CommunicationService {
         return { success: false, error: error.message };
       }
 
-      const formattedMessages: ChatMessage[] = (messages || []).map((msg: any) => ({
+      const formattedMessages: ChatMessage[] = await Promise.all((messages || []).map(async (msg: any) => ({
         id: msg.id,
         conversationId: msg.conversation_id,
         senderId: msg.sender_id,
@@ -385,8 +390,8 @@ class CommunicationService {
         messageType: msg.message_type || 'text',
         timestamp: msg.created_at,
         read: msg.read || false,
-        attachments: msg.attachments ? JSON.parse(msg.attachments) : undefined,
-      }));
+        attachments: await this.resolveAttachmentUrls(msg.attachments, msg.conversation_id),
+      })));
 
       return { success: true, data: formattedMessages };
     } catch (error) {
@@ -425,56 +430,35 @@ class CommunicationService {
       
       if (attachments && attachments.length > 0) {
         for (const attachment of attachments) {
-          try {
-            // For web/base64 URIs, we need to upload to Supabase storage
-            if (attachment.uri.startsWith('data:') || attachment.uri.startsWith('http')) {
-              const fileName = `${conversationId}/${Date.now()}_${attachment.name || 'attachment'}`;
-              const fileExt = attachment.name?.split('.').pop() || 'jpg';
-              const filePath = `chat-attachments/${fileName}.${fileExt}`;
-
-              // Convert base64 to blob if needed
-              let fileData: Blob;
-              if (attachment.uri.startsWith('data:')) {
-                const base64Data = attachment.uri.split(',')[1];
-                const byteCharacters = atob(base64Data);
-                const byteNumbers = new Array(byteCharacters.length);
-                for (let i = 0; i < byteCharacters.length; i++) {
-                  byteNumbers[i] = byteCharacters.charCodeAt(i);
-                }
-                const byteArray = new Uint8Array(byteNumbers);
-                fileData = new Blob([byteArray], { type: `image/${fileExt}` });
-              } else {
-                // Fetch the file from URL
-                const response = await fetch(attachment.uri);
-                fileData = await response.blob();
-              }
-
-              const { data: uploadData, error: uploadError } = await supabase.storage
-                .from('attachments')
-                .upload(filePath, fileData);
-
-              if (uploadError) {
-                console.error('Error uploading attachment:', uploadError);
-                continue;
-              }
-
-              const { data: publicUrlData } = supabase.storage
-                .from('attachments')
-                .getPublicUrl(filePath);
-
-              uploadedAttachments.push({
-                id: attachment.id,
-                uri: publicUrlData.publicUrl,
-                name: attachment.name,
-                type: attachment.type,
-              });
-            } else {
-              // Keep original URI for already uploaded files
-              uploadedAttachments.push(attachment);
-            }
-          } catch (uploadError) {
-            console.error('Error processing attachment:', uploadError);
+          const storedPrefix = `chat-attachments/${conversationId}/`;
+          if (attachment.uri.startsWith(storedPrefix)) {
+            uploadedAttachments.push(attachment);
+            continue;
           }
+
+          const response = await fetch(attachment.uri);
+          if (!response.ok) throw new Error('Unable to read the selected attachment');
+          const fileData = await response.blob();
+          const supportedMimeTypes: Record<string, string> = {
+            'image/jpeg': 'jpg',
+            'image/jpg': 'jpg',
+            'image/png': 'png',
+            'image/webp': 'webp',
+            'application/pdf': 'pdf',
+          };
+          const fileExt = supportedMimeTypes[fileData.type];
+          if (!fileExt) throw new Error('Chat attachments must be JPEG, PNG, WebP, or PDF files');
+          if (!fileData.size || fileData.size > 5 * 1024 * 1024) {
+            throw new Error('Chat attachments must be smaller than 5 MB');
+          }
+
+          const filePath = `${storedPrefix}${Date.now()}_${attachment.id}.${fileExt}`;
+          const { error: uploadError } = await supabase.storage
+            .from('attachments')
+            .upload(filePath, fileData, { contentType: fileData.type });
+
+          if (uploadError) throw uploadError;
+          uploadedAttachments.push({ ...attachment, uri: filePath });
         }
       }
 
@@ -487,7 +471,7 @@ class CommunicationService {
           message,
           message_type: messageType,
           read: false,
-          attachments: uploadedAttachments.length > 0 ? JSON.stringify(uploadedAttachments) : null,
+          attachments: uploadedAttachments.length > 0 ? uploadedAttachments : null,
         })
         .select()
         .single();
@@ -520,7 +504,7 @@ class CommunicationService {
         messageType: newMessage.message_type || 'text',
         timestamp: newMessage.created_at,
         read: false,
-        attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
+        attachments: await this.resolveAttachmentUrls(newMessage.attachments, conversationId),
       };
 
       return { success: true, data: chatMessage };
@@ -531,6 +515,58 @@ class CommunicationService {
         error: error instanceof Error ? error.message : 'Failed to send message',
       };
     }
+  }
+
+  private async resolveAttachmentUrls(value: unknown, conversationId: string): Promise<ChatAttachment[] | undefined> {
+    if (value == null) return undefined;
+
+    let parsed: unknown = value;
+    if (typeof value === 'string') {
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        throw new Error('Message attachment metadata is invalid');
+      }
+    }
+
+    if (!Array.isArray(parsed)) throw new Error('Message attachment metadata must be an array');
+
+    return Promise.all(parsed.map(async (attachment: unknown) => {
+      if (
+        !attachment ||
+        typeof attachment !== 'object' ||
+        Array.isArray(attachment) ||
+        !('id' in attachment) ||
+        !('uri' in attachment) ||
+        typeof attachment.id !== 'string' ||
+        typeof attachment.uri !== 'string'
+      ) {
+        throw new Error('Message attachment metadata is invalid');
+      }
+
+      const metadata = attachment as Record<string, unknown>;
+      const chatAttachment: ChatAttachment = {
+        id: attachment.id,
+        uri: attachment.uri,
+        ...(typeof metadata.name === 'string' ? { name: metadata.name } : {}),
+        ...(metadata.type === 'image' || metadata.type === 'document'
+          ? { type: metadata.type }
+          : {}),
+      };
+      const prefix = `chat-attachments/${conversationId}/`;
+      if (!chatAttachment.uri.startsWith('chat-attachments/')) return chatAttachment;
+      if (!chatAttachment.uri.startsWith(prefix)) {
+        throw new Error('Attachment does not belong to this conversation');
+      }
+
+      const { data, error } = await supabase.storage
+        .from('attachments')
+        .createSignedUrl(chatAttachment.uri, 3600);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error('Unable to create a private attachment URL');
+
+      return { ...chatAttachment, uri: data.signedUrl };
+    }));
   }
 
   // Mark messages as read

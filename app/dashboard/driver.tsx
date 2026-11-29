@@ -48,12 +48,15 @@ export default function DriverDashboard() {
       setIsLoading(true);
       try {
         await loadDashboardData();
-        const driverId = await orderService.getInternalDriverId();
-        if (!active || !driverId) return;
+        const [driverId, driverUserId] = await Promise.all([
+          orderService.getInternalDriverId(),
+          orderService.getInternalDriverUserId(),
+        ]);
+        if (!active || !driverId || !driverUserId) return;
         const refresh = () => {
           if (active) void loadDashboardData();
         };
-        unsubscribeOrders = orderService.subscribeToDriverOrders(driverId, refresh);
+        unsubscribeOrders = orderService.subscribeToDriverOrders(driverUserId, refresh);
         unsubscribeProfile = orderService.subscribeToDriverProfile(driverId, refresh);
       } catch (error) {
         console.error('Error initializing driver dashboard:', error);

@@ -514,7 +514,7 @@ export default function OrderManagementScreen() {
                 <TouchableOpacity
                   key={driver.id}
                   style={styles.driverCard}
-                  onPress={() => handleAssignDriver(driver.id)}
+                  onPress={() => handleAssignDriver(driver.userId)}
                 >
                   <View>
                     <Text style={styles.driverName}>

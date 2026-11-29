@@ -324,12 +324,12 @@ export default function DriverHome() {
   }, []);
 
   // Resolve the driver's Supabase UUID from Firebase UID
-  const getSupabaseDriverId = useCallback(() => orderService.getInternalDriverId(), []);
+  const getSupabaseDriverUserId = useCallback(() => orderService.getInternalDriverUserId(), []);
 
   // Subscribe to order assignment notifications via Supabase realtime
   const subscribeToOrderAssignments = useCallback(async () => {
-    const supabaseDriverId = await getSupabaseDriverId();
-    if (!supabaseDriverId) {
+    const driverUserId = await getSupabaseDriverUserId();
+    if (!driverUserId) {
       console.log("[DriverHome] Could not resolve driver profile ID — skipping order subscription");
       return;
     }
@@ -337,14 +337,14 @@ export default function DriverHome() {
     const { supabase } = await import("../../config/supabase");
 
     const channel = supabase
-      .channel(`driver_order_assignments:${supabaseDriverId}`)
+      .channel(`driver_order_assignments:${driverUserId}`)
       .on(
         "postgres_changes" as any,
         {
           event: "UPDATE",
           schema: "public",
           table: "orders",
-          filter: `driver_id=eq.${supabaseDriverId}`,
+          filter: `driver_id=eq.${driverUserId}`,
         },
         (payload: any) => {
           const order = payload.new;
@@ -392,7 +392,7 @@ export default function DriverHome() {
     orderSubscriptionRef.current = () => {
       supabase.removeChannel(channel);
     };
-  }, [getSupabaseDriverId, showConfirmDialog, router]);
+  }, [getSupabaseDriverUserId, showConfirmDialog, router]);
 
   // Mount order-assignment listener and tear it down on unmount
   useEffect(() => {

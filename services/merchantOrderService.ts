@@ -249,7 +249,7 @@ class MerchantOrderService {
         const { data: driver } = await supabase
           .from('drivers')
           .select('user_id')
-          .eq('id', order.driver_id)
+          .eq('user_id', order.driver_id)
           .maybeSingle();
         if (!driver?.user_id) return;
         await supabase.from('notifications').insert({
@@ -326,7 +326,7 @@ class MerchantOrderService {
   /**
    * Assign driver to order
    */
-  async assignDriver(orderId: string, driverId: string): Promise<{ success: boolean; error?: string }> {
+  async assignDriver(orderId: string, driverUserId: string): Promise<{ success: boolean; error?: string }> {
     try {
       const merchantResult = await this.getMerchantId();
       if (!merchantResult.success || !merchantResult.merchantId) {
@@ -336,7 +336,7 @@ class MerchantOrderService {
       const { data, error } = await supabase
         .from('orders')
         .update({
-          driver_id: driverId,
+          driver_id: driverUserId,
           status: 'READY',
           updated_at: new Date().toISOString(),
         })

@@ -17,6 +17,7 @@ import { merchantOrderService } from '../../services/merchantOrderService';
 
 interface Driver {
   id: string;
+  userId: string;
   name: string;
   phone: string;
   vehicleType: string;
@@ -130,7 +131,7 @@ export default function DriverAssignment() {
 
   const assignDriver = async (driver: Driver) => {
     if (typeof orderId !== 'string' || !orderId) return;
-    const result = await merchantOrderService.assignDriver(orderId, driver.id);
+    const result = await merchantOrderService.assignDriver(orderId, driver.userId);
     if (!result.success) {
       showError('Error', result.error || 'Failed to assign driver');
       return;

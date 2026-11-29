@@ -54,6 +54,22 @@ class OrderService {
     return data?.id || null;
   }
 
+  async getInternalDriverUserId(): Promise<string | null> {
+    const userId = await this.getInternalUserId();
+    if (!userId) return null;
+
+    const { data, error } = await supabase
+      .from('drivers')
+      .select('user_id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      console.error('Error resolving driver user:', error);
+      return null;
+    }
+    return data?.user_id || null;
+  }
+
   async getDriverProfile(): Promise<ApiResponse<DriverProfile>> {
     const driverId = await this.getInternalDriverId();
     if (!driverId) return { success: false, error: 'Driver profile not found' };
@@ -82,12 +98,12 @@ class OrderService {
     return { success: true };
   }
 
-  subscribeToDriverOrders(driverId: string, callback: () => void): () => void {
+  subscribeToDriverOrders(driverUserId: string, callback: () => void): () => void {
     const channel = supabase
-      .channel(`driver-orders:${driverId}`)
+      .channel(`driver-orders:${driverUserId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders', filter: `driver_id=eq.${driverId}` },
+        { event: '*', schema: 'public', table: 'orders', filter: `driver_id=eq.${driverUserId}` },
         callback
       )
       .subscribe((status, error) => {
@@ -199,8 +215,8 @@ class OrderService {
     status?: string;
   }): Promise<ApiResponse<{ orders: any[]; total: number }>> {
     try {
-      const driverId = await this.getInternalDriverId();
-      if (!driverId) {
+      const driverUserId = await this.getInternalDriverUserId();
+      if (!driverUserId) {
         return { success: false, error: 'User not authenticated' };
       }
 
@@ -212,7 +228,7 @@ class OrderService {
           consumer:users!orders_user_id_fkey(id, full_name, phone_number),
           items:order_items(*, product:products(id, name, image_url, unit))
         `)
-        .eq('driver_id', driverId)
+        .eq('driver_id', driverUserId)
         .order('created_at', { ascending: false });
 
       if (filters?.status) {
@@ -258,7 +274,7 @@ class OrderService {
         const { data: driverProfile, error: driverProfileError } = await supabase
           .from('drivers')
           .select('user_id')
-          .eq('id', data.driver_id)
+          .eq('user_id', data.driver_id)
           .maybeSingle();
         if (driverProfileError) return { success: false, error: driverProfileError.message };
         const { data: driverData, error: driverError } = driverProfile?.user_id
@@ -309,14 +325,14 @@ class OrderService {
     status: OrderStatus
   ): Promise<ApiResponse<any>> {
     try {
-      const driverId = await this.getInternalDriverId();
-      if (!driverId) return { success: false, error: 'Driver profile not found' };
+      const driverUserId = await this.getInternalDriverUserId();
+      if (!driverUserId) return { success: false, error: 'Driver profile not found' };
 
       const { data, error } = await supabase
         .from('orders')
         .update({ status: toDatabaseOrderStatus(status), updated_at: new Date().toISOString() })
         .eq('id', orderId)
-        .eq('driver_id', driverId)
+        .eq('driver_id', driverUserId)
         .select('id')
         .maybeSingle();
 
@@ -408,7 +424,7 @@ class OrderService {
         const { data: driverProfile, error: profileError } = await supabase
           .from('drivers')
           .select('user_id')
-          .eq('id', order.driver_id)
+          .eq('user_id', order.driver_id)
           .maybeSingle();
         if (profileError) return { success: false, error: profileError.message };
         if (!driverProfile?.user_id) {
@@ -484,12 +500,12 @@ class OrderService {
    */
   async claimOrder(orderId: string): Promise<{ success: boolean; alreadyClaimed?: boolean; error?: string }> {
     try {
-      const driverId = await this.getInternalDriverId();
-      if (!driverId) return { success: false, error: 'Driver profile not found' };
+      const driverUserId = await this.getInternalDriverUserId();
+      if (!driverUserId) return { success: false, error: 'Driver profile not found' };
 
       const { data, error } = await supabase
         .from('orders')
-        .update({ driver_id: driverId, updated_at: new Date().toISOString() })
+        .update({ driver_id: driverUserId, updated_at: new Date().toISOString() })
         .eq('id', orderId)
         .eq('status', 'ready')
         .is('driver_id', null)
