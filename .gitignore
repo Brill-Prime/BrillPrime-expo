@@ -105,3 +105,13 @@ yarn-error.*
 *.tmp
 *.temp
 *.backup
+.agents/
+.claude/
+.continue/
+.cursor/
+.idea/
+.kombai/
+.postqode/
+.qoder/
+.qodo/
+.windsurf/
