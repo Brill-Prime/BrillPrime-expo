@@ -115,7 +115,7 @@ export default function AdminUserManagement() {
               const response = await adminService.toggleUserBlock(userId, action === 'suspend', reason);
               if (!response.success) throw new Error(response.error || `Failed to ${action} user`);
 
-              const status = action === 'activate' ? 'ACTIVE' : 'SUSPENDED';
+              const status: User['status'] = action === 'activate' ? 'ACTIVE' : 'SUSPENDED';
               const updateUser = (user: User) => user.id === userId ? { ...user, status } : user;
               setUsers(prev => prev.map(updateUser));
               setSelectedUser(current => current ? updateUser(current) : current);
