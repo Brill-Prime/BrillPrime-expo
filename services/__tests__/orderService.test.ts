@@ -5,6 +5,8 @@ import { orderService } from '../orderService';
 jest.mock('../../config/supabase', () => ({
   supabase: {
     from: jest.fn(),
+    channel: jest.fn(),
+    removeChannel: jest.fn(),
   },
 }));
 
@@ -30,9 +32,17 @@ describe('OrderService driver identity', () => {
     is: jest.fn(),
     select: jest.fn(),
   };
+  const realtimeChannel = {
+    on: jest.fn(),
+    subscribe: jest.fn(),
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    realtimeChannel.on.mockReturnValue(realtimeChannel);
+    realtimeChannel.subscribe.mockReturnValue(realtimeChannel);
+    (supabase.channel as jest.Mock).mockReturnValue(realtimeChannel);
+    (supabase.removeChannel as jest.Mock).mockResolvedValue('ok');
     driverQuery.select.mockReturnValue(driverQuery);
     driverQuery.eq.mockReturnValue(driverQuery);
     driverQuery.maybeSingle.mockResolvedValue({
@@ -63,5 +73,32 @@ describe('OrderService driver identity', () => {
     expect(orderQuery.update).toHaveBeenCalledWith(
       expect.objectContaining({ driver_id: 'driver-user-id' })
     );
+  });
+
+  it('shares one realtime channel for overlapping user-order subscriptions', async () => {
+    const firstListener = jest.fn();
+    const secondListener = jest.fn();
+    const [unsubscribeFirst, unsubscribeSecond] = await Promise.all([
+      orderService.subscribeToUserOrders(firstListener),
+      orderService.subscribeToUserOrders(secondListener),
+    ]);
+
+    expect(supabase.channel).toHaveBeenCalledTimes(1);
+    expect(realtimeChannel.on).toHaveBeenCalledTimes(1);
+    expect(realtimeChannel.on).toHaveBeenCalledWith(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'orders', filter: 'user_id=eq.driver-user-id' },
+      expect.any(Function)
+    );
+
+    const dispatch = realtimeChannel.on.mock.calls[0][2] as () => void;
+    dispatch();
+    expect(firstListener).toHaveBeenCalledTimes(1);
+    expect(secondListener).toHaveBeenCalledTimes(1);
+
+    unsubscribeFirst();
+    expect(supabase.removeChannel).not.toHaveBeenCalled();
+    unsubscribeSecond();
+    expect(supabase.removeChannel).toHaveBeenCalledTimes(1);
   });
 });

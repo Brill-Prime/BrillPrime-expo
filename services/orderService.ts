@@ -26,6 +26,14 @@ function fromDatabaseOrderStatus(status: string): string {
 }
 
 class OrderService {
+  private readonly userOrderSubscriptions = new Map<
+    string,
+    {
+      channel: ReturnType<typeof supabase.channel>;
+      listeners: Set<() => void>;
+    }
+  >();
+
   /**
    * Resolve the internal Supabase user UUID from the authenticated profile function.
    */
@@ -143,21 +151,41 @@ class OrderService {
       return () => {};
     }
 
-    const channel = supabase
-      .channel(`consumer-orders:${userId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders', filter: `user_id=eq.${userId}` },
-        callback
-      )
-      .subscribe((status, error) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Consumer order realtime subscription failed:', error || status);
-        }
-      });
+    let subscription = this.userOrderSubscriptions.get(userId);
+    if (!subscription) {
+      const listeners = new Set<() => void>();
+      const channel = supabase
+        .channel(`consumer-orders:${userId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'orders', filter: `user_id=eq.${userId}` },
+          () => {
+            listeners.forEach(listener => listener());
+          }
+        )
+        .subscribe((status, error) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.error('Consumer order realtime subscription failed:', error || status);
+          }
+        });
+
+      subscription = { channel, listeners };
+      this.userOrderSubscriptions.set(userId, subscription);
+    }
+
+    const listener = () => callback();
+    subscription.listeners.add(listener);
+    let isSubscribed = true;
 
     return () => {
-      void supabase.removeChannel(channel);
+      if (!isSubscribed) return;
+      isSubscribed = false;
+      subscription?.listeners.delete(listener);
+
+      if (subscription?.listeners.size === 0 && this.userOrderSubscriptions.get(userId) === subscription) {
+        this.userOrderSubscriptions.delete(userId);
+        void supabase.removeChannel(subscription.channel);
+      }
     };
   }
 
