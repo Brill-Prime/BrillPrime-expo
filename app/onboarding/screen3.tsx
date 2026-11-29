@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions } from "react-native";
 import { useRouter } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function OnboardingScreen3() {
   const router = useRouter();
@@ -16,15 +15,7 @@ export default function OnboardingScreen3() {
   }, []);
 
   const handleGetStarted = async () => {
-    try {
-      // Mark onboarding as completed
-      await AsyncStorage.setItem("hasSeenOnboarding", "true");
-      // Navigate to role selection
-      router.replace("/auth/role-selection");
-    } catch (error) {
-      console.error("Error saving onboarding status:", error);
-      router.replace("/auth/role-selection");
-    }
+    router.push("/onboarding/get-started");
   };
 
   const styles = getResponsiveStyles(screenData);
@@ -58,7 +49,7 @@ export default function OnboardingScreen3() {
           style={styles.getStartedButton}
           onPress={handleGetStarted}
         >
-          <Text style={styles.getStartedButtonText}>Get Started</Text>
+          <Text style={styles.getStartedButtonText}>Next</Text>
         </TouchableOpacity>
       </View>
     </View>

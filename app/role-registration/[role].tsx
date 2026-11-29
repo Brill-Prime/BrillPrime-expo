@@ -173,7 +173,7 @@ export default function RoleRegistrationScreen() {
 
   const renderDriverForm = () => (
     <>
-      <Text style={styles.label}>Driver's License Number *</Text>
+      <Text style={styles.label}>Driver&apos;s License Number *</Text>
       <TextInput
         style={styles.input}
         value={driverData.licenseNumber}

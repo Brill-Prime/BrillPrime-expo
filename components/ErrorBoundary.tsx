@@ -43,7 +43,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <Ionicons name="warning-outline" size={80} color="#e74c3c" />
           <Text style={styles.title}>Something went wrong</Text>
           <Text style={styles.message}>
-            We're sorry for the inconvenience. Please try again.
+            We&apos;re sorry for the inconvenience. Please try again.
           </Text>
           <TouchableOpacity style={styles.button} onPress={this.handleReset}>
             <Text style={styles.buttonText}>Try Again</Text>

@@ -87,7 +87,7 @@ export function withRoleAccess<P extends object>(
                 <View style={styles.verificationInfo}>
                   <Text style={styles.verificationText}>
                     Your {options.requiredRole} registration is pending verification.
-                    You'll receive a notification once approved.
+                    You&apos;ll receive a notification once approved.
                   </Text>
                 </View>
               )}

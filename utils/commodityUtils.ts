@@ -32,6 +32,11 @@ export interface CommodityFormData {
 }
 
 export const COMMODITY_CATEGORIES = [
+  { label: 'Fuel & Energy', value: 'fuel' },
+  { label: 'Groceries', value: 'groceries' },
+  { label: 'Food & Beverages', value: 'food' },
+  { label: 'Furniture', value: 'furniture' },
+  { label: 'Medical & Health', value: 'medicine' },
   { label: 'Electronics', value: 'electronics' },
   { label: 'Clothing & Fashion', value: 'clothing' },
   { label: 'Home & Garden', value: 'home_garden' },
@@ -39,7 +44,7 @@ export const COMMODITY_CATEGORIES = [
   { label: 'Books & Media', value: 'books' },
   { label: 'Automotive', value: 'automotive' },
   { label: 'Health & Beauty', value: 'health_beauty' },
-  { label: 'Food & Beverages', value: 'food_beverages' },
+  { label: 'Food & Beverages (legacy)', value: 'food_beverages' },
   { label: 'Toys & Games', value: 'toys' },
   { label: 'Office Supplies', value: 'office' },
   { label: 'Art & Crafts', value: 'art_crafts' },

@@ -4,13 +4,18 @@
 import { apiClient } from './api';
 import { API_ENDPOINTS } from './apiEndpoints';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { auth } from '../config/firebase';
-import type { Auth } from 'firebase/auth';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  reload,
+  updatePassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -26,9 +31,7 @@ import {
   AuthResponse,
   SignUpRequest,
   SignInRequest,
-  VerifyOTPRequest,
   ResetPasswordRequest,
-  ConfirmPasswordResetRequest,
   ApiResponse
 } from './types';
 
@@ -36,7 +39,7 @@ class AuthService {
   private readonly TOKEN_KEY = 'userToken';
   private readonly USER_KEY = 'userData';
   private readonly ROLE_KEY = 'userRole';
-  private currentUser: any = null;
+  private currentUser: FirebaseUser | null = null;
   private authToken: string | null = null;
 
   constructor() {
@@ -77,51 +80,44 @@ class AuthService {
       // Update Firebase profile with display name
       const displayName = `${firstName} ${lastName}`.trim();
       await updateProfile(firebaseUser, { displayName });
+      await sendEmailVerification(firebaseUser);
 
       // Get Firebase ID token
       const firebaseToken = await firebaseUser.getIdToken();
 
       // Create auth response immediately with Firebase data
-      const authData: AuthResponse = {
-        token: firebaseToken,
-        user: {
-          id: firebaseUser.uid,
-          email: firebaseUser.email || '',
-          name: displayName,
-          role: role,
-          phone: phoneNumber || '',
-          isVerified: firebaseUser.emailVerified,
-          profileImageUrl: firebaseUser.photoURL || undefined,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
+      const normalizedUser: User = {
+        id: firebaseUser.uid,
+        uid: firebaseUser.uid,
+        firebaseUid: firebaseUser.uid,
+        email: firebaseUser.email || '',
+        name: displayName,
+        firstName: firstName || displayName.split(' ')[0] || '',
+        lastName: lastName || displayName.split(' ').slice(1).join(' ') || '',
+        role: role,
+        phone: phoneNumber || '',
+        isVerified: firebaseUser.emailVerified,
+        profileImageUrl: firebaseUser.photoURL || undefined,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
 
-      await this.storeAuthData(authData);
+      const authData: AuthResponse = {
+        token: firebaseToken,
+        user: normalizedUser,
+      };
 
-      // Initialize role status for the user
-      // await roleManagementService.initializeRoleStatus(role);
-
-      // Sync with Supabase backend asynchronously (non-blocking)
-      // This stores additional user data in Supabase
-      apiClient.post<AuthResponse>(
-        '/rest/v1/users',
-        {
-          firebase_uid: firebaseUser.uid,
-          email: firebaseUser.email,
-          role: role,
-          phone_number: phoneNumber,
-          full_name: displayName,
-        },
-        {
-          Authorization: `Bearer ${firebaseToken}`,
-          'Prefer': 'resolution=merge-duplicates',
-        }
-      ).then(response => {
-        console.log('Supabase sync completed:', response);
-      }).catch(err => {
-        console.log('Supabase sync error (non-critical):', err);
-      });
+      await AsyncStorage.multiSet([
+        ['pendingUserData', JSON.stringify({
+          id: firebaseUser.uid,
+          email: firebaseUser.email || email,
+          firstName,
+          lastName,
+          role,
+          phone: phoneNumber || '',
+        })],
+        ['selectedRole', role],
+      ]);
 
       return {
         success: true,
@@ -161,26 +157,25 @@ class AuthService {
       const firebaseUserCredential = await signInWithEmailAndPassword(auth, email, password);
       const firebaseUser = firebaseUserCredential.user;
 
+      if (!firebaseUser.emailVerified) {
+        await sendEmailVerification(firebaseUser);
+        return {
+          success: false,
+          error: 'Please verify your email using the link we sent before signing in.',
+        };
+      }
+
       // Get Firebase ID token
       const firebaseToken = await firebaseUser.getIdToken();
 
-      // Use role from user data or default to 'consumer'
-      const userRole: 'consumer' | 'merchant' | 'driver' = 'consumer';
+      const selectedRole = await AsyncStorage.getItem('selectedRole');
+      const userRole = await this.resolveUserRole(firebaseUser, selectedRole);
 
       // Create auth response immediately with Firebase data
+      const normalizedUser = await this.normalizeUserFromFirebase(firebaseUser, userRole);
       const authData: AuthResponse = {
         token: firebaseToken,
-        user: {
-          id: firebaseUser.uid,
-          email: firebaseUser.email || '',
-          name: firebaseUser.displayName || '',
-          role: userRole,
-          phone: firebaseUser.phoneNumber || '',
-          isVerified: firebaseUser.emailVerified,
-          profileImageUrl: firebaseUser.photoURL || undefined,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
+        user: normalizedUser,
       };
 
       await this.storeAuthData(authData);
@@ -190,14 +185,14 @@ class AuthService {
 
       // Fetch user data from Supabase asynchronously (non-blocking)
       apiClient.get<any>(
-        `/rest/v1/users?firebase_uid=eq.${firebaseUser.uid}&select=*`,
+        '/functions/v1/user-sync',
         {
           Authorization: `Bearer ${firebaseToken}`,
         }
       ).then(userDataResponse => {
         // Update role if Supabase returns different role
-        if (userDataResponse.success && userDataResponse.data && userDataResponse.data.length > 0) {
-          const supabaseUser = userDataResponse.data[0];
+        if (userDataResponse.success && userDataResponse.data) {
+          const supabaseUser = userDataResponse.data;
           if (supabaseUser.role && supabaseUser.role !== userRole) {
             console.log('Updating role from Supabase:', supabaseUser.role);
             authData.user.role = supabaseUser.role;
@@ -243,6 +238,13 @@ class AuthService {
 
   // Sign in with Google
   async signInWithGoogle(role?: string): Promise<ApiResponse<AuthResponse>> {
+    if (Platform.OS !== 'web' || typeof signInWithPopup !== 'function') {
+      return {
+        success: false,
+        error: 'Google sign-in via web popup is not available on mobile devices. Please sign in with email/password.',
+      };
+    }
+
     try {
       const provider = new GoogleAuthProvider();
       provider.addScope('email');
@@ -284,7 +286,7 @@ class AuthService {
 
       // Sync user to Supabase (non-blocking)
       apiClient.post(
-        '/rest/v1/users',
+        '/functions/v1/user-sync',
         {
           firebase_uid: user.uid,
           email: user.email,
@@ -298,21 +300,11 @@ class AuthService {
         }
       ).catch(err => console.log('Supabase sync error (non-critical):', err));
 
-      // Store auth data with Firebase token
-      const userRole: 'consumer' | 'merchant' | 'driver' = (role || 'consumer') as 'consumer' | 'merchant' | 'driver';
+      const userRole = await this.resolveUserRole(user, role);
+      const normalizedUser = await this.normalizeUserFromFirebase(user, userRole);
       const authData: AuthResponse = {
         token: firebaseToken,
-        user: {
-          id: user.uid,
-          email: user.email || '',
-          name: user.displayName || '',
-          role: userRole,
-          phone: user.phoneNumber || '',
-          isVerified: user.emailVerified,
-          profileImageUrl: user.photoURL || undefined,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
+        user: normalizedUser,
       };
 
       await this.storeAuthData(authData);
@@ -367,6 +359,10 @@ class AuthService {
   // Check for redirect result on app load
   async checkRedirectResult(): Promise<ApiResponse<AuthResponse> | null> {
     try {
+      if (!auth) throw new Error('Firebase Auth is not initialized.');
+      if (Platform.OS !== 'web' || typeof getRedirectResult !== 'function') {
+        return null;
+      }
       const result = await getRedirectResult(auth);
       if (!result) return null;
 
@@ -375,30 +371,15 @@ class AuthService {
         throw new Error('No email associated with account');
       }
 
-      // Determine provider and send to backend
-      const providerId = result.providerId || 'google.com';
-      let provider = 'google';
-
-      if (providerId.includes('apple')) {
-        provider = 'apple';
-      } else if (providerId.includes('facebook')) {
-        provider = 'facebook';
-      }
-
-      const response = await apiClient.post<AuthResponse>(API_ENDPOINTS.AUTH.SOCIAL_LOGIN, {
-        provider,
-        firebaseUid: user.uid,
-        email: user.email,
-        fullName: user.displayName || '',
-        photoUrl: user.photoURL || '',
-      });
-
-      if (response.success && response.data) {
-        await this.storeAuthData(response.data);
-        return response;
-      }
-
-      throw new Error(response.error || 'Authentication failed');
+      const selectedRole = await AsyncStorage.getItem('selectedRole');
+      const role = await this.resolveUserRole(user, selectedRole);
+      const normalizedUser = await this.normalizeUserFromFirebase(user, role);
+      const authData: AuthResponse = {
+        token: await user.getIdToken(),
+        user: normalizedUser,
+      };
+      await this.storeAuthData(authData);
+      return { success: true, data: authData };
     } catch (error: any) {
       console.error('Redirect result error:', error);
       return null;
@@ -407,6 +388,13 @@ class AuthService {
 
   // Sign in with Apple
   async signInWithApple(role?: string): Promise<ApiResponse<AuthResponse>> {
+    if (Platform.OS !== 'web' || typeof signInWithPopup !== 'function') {
+      return {
+        success: false,
+        error: 'Apple sign-in via web popup is not available on mobile devices. Please sign in with email/password.',
+      };
+    }
+
     try {
       const provider = new OAuthProvider('apple.com');
       provider.addScope('email');
@@ -445,18 +433,22 @@ class AuthService {
 
       // Notify backend to sync (non-blocking)
       apiClient.post(
-        API_ENDPOINTS.AUTH.SOCIAL_LOGIN,
+        '/functions/v1/user-sync',
         {
-          provider: 'apple',
-          firebaseUid: user.uid,
+          firebase_uid: user.uid,
+          email: user.email,
           role: role || 'consumer',
+          full_name: user.displayName || '',
+          profile_image_url: user.photoURL || null,
+          phone_number: user.phoneNumber || '',
         },
         {
+          'Prefer': 'resolution=merge-duplicates',
           Authorization: `Bearer ${firebaseToken}`,
         }
-      ).catch(err => console.log('Backend sync error (non-critical):', err));
+      ).catch(err => console.log('Supabase profile sync error (non-critical):', err));
 
-      const userRole: 'consumer' | 'merchant' | 'driver' = (role || 'consumer') as 'consumer' | 'merchant' | 'driver';
+      const userRole = await this.resolveUserRole(user, role);
       const authData: AuthResponse = {
         token: firebaseToken,
         user: {
@@ -491,6 +483,13 @@ class AuthService {
 
   // Sign in with Facebook
   async signInWithFacebook(role?: string): Promise<ApiResponse<AuthResponse>> {
+    if (Platform.OS !== 'web' || typeof signInWithPopup !== 'function') {
+      return {
+        success: false,
+        error: 'Facebook sign-in via web popup is not available on mobile devices. Please sign in with email/password.',
+      };
+    }
+
     try {
       const provider = new FacebookAuthProvider();
       provider.addScope('email');
@@ -529,31 +528,26 @@ class AuthService {
 
       // Notify backend to sync (non-blocking)
       apiClient.post(
-        API_ENDPOINTS.AUTH.SOCIAL_LOGIN,
+        '/functions/v1/user-sync',
         {
-          provider: 'facebook',
-          firebaseUid: user.uid,
+          firebase_uid: user.uid,
+          email: user.email,
           role: role || 'consumer',
+          full_name: user.displayName || '',
+          profile_image_url: user.photoURL || null,
+          phone_number: user.phoneNumber || '',
         },
         {
+          'Prefer': 'resolution=merge-duplicates',
           Authorization: `Bearer ${firebaseToken}`,
         }
-      ).catch(err => console.log('Backend sync error (non-critical):', err));
+      ).catch(err => console.log('Supabase profile sync error (non-critical):', err));
 
-      const userRole: 'consumer' | 'merchant' | 'driver' = (role || 'consumer') as 'consumer' | 'merchant' | 'driver';
+      const userRole = await this.resolveUserRole(user, role);
+      const normalizedUser = await this.normalizeUserFromFirebase(user, userRole);
       const authData: AuthResponse = {
         token: firebaseToken,
-        user: {
-          id: user.uid,
-          email: user.email || '',
-          name: user.displayName || '',
-          role: userRole,
-          phone: user.phoneNumber || '',
-          isVerified: user.emailVerified,
-          profileImageUrl: user.photoURL || undefined,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
+        user: normalizedUser,
       };
 
       await this.storeAuthData(authData);
@@ -604,71 +598,88 @@ class AuthService {
     }
   }
 
-  // Verify OTP
-  async verifyOTP(data: VerifyOTPRequest): Promise<ApiResponse<AuthResponse>> {
-    const response = await apiClient.post<AuthResponse>(API_ENDPOINTS.AUTH.VERIFY_OTP, data);
-
-    if (response.success && response.data) {
-      // Store user data locally
-      await this.storeAuthData(response.data);
+  async verifyEmail(): Promise<ApiResponse<AuthResponse>> {
+    const firebaseUser = auth?.currentUser;
+    if (!firebaseUser) {
+      return { success: false, error: 'Your verification session expired. Please sign up again.' };
     }
 
-    return response;
+    try {
+      await reload(firebaseUser);
+      if (!firebaseUser.emailVerified) {
+        return { success: false, error: 'Your email is not verified yet. Open the link in your email, then try again.' };
+      }
+
+      const pendingData = await AsyncStorage.getItem('pendingUserData');
+      const pendingUser = pendingData ? JSON.parse(pendingData) : null;
+      const selectedRole = await AsyncStorage.getItem('selectedRole');
+      const role = this.isUserRole(pendingUser?.role)
+        ? pendingUser.role
+        : this.isUserRole(selectedRole) ? selectedRole : 'consumer';
+
+      await this.syncUserProfile(firebaseUser, role, {
+        full_name: `${pendingUser?.firstName || ''} ${pendingUser?.lastName || ''}`.trim() || firebaseUser.displayName || '',
+        phone_number: pendingUser?.phone || firebaseUser.phoneNumber || '',
+      });
+
+      const normalizedUser = await this.normalizeUserFromFirebase(firebaseUser, role, {
+        id: firebaseUser.uid,
+        email: firebaseUser.email || '',
+        name: firebaseUser.displayName || '',
+        role,
+        phone: firebaseUser.phoneNumber || pendingUser?.phone || '',
+        isVerified: true,
+        profileImageUrl: firebaseUser.photoURL || undefined,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+
+      const authData: AuthResponse = {
+        token: await firebaseUser.getIdToken(),
+        user: normalizedUser,
+      };
+
+      await this.storeAuthData(authData);
+      await AsyncStorage.multiRemove(['pendingUserData', 'tempUserEmail', 'tempUserRole']);
+      return { success: true, data: authData };
+    } catch (error) {
+      return { success: false, error: this.getFirebaseErrorMessage(error, 'Email verification failed. Please try again.') };
+    }
   }
 
-  // Resend OTP
-  async resendOTP(email: string): Promise<ApiResponse<{ message: string }>> {
-    return apiClient.post<{ message: string }>(API_ENDPOINTS.AUTH.RESEND_OTP, { email });
+  async resendVerificationEmail(): Promise<ApiResponse<{ message: string }>> {
+    const firebaseUser = auth?.currentUser;
+    if (!firebaseUser) {
+      return { success: false, error: 'Your verification session expired. Please sign up again.' };
+    }
+
+    try {
+      await sendEmailVerification(firebaseUser);
+      return { success: true, data: { message: 'Verification link sent.' } };
+    } catch (error) {
+      return { success: false, error: this.getFirebaseErrorMessage(error, 'Could not resend the verification link.') };
+    }
   }
 
-  // Request password reset (backend endpoint)
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const firebaseUser = auth?.currentUser;
+    if (!firebaseUser?.email) {
+      throw new Error('You must be signed in to change your password.');
+    }
+    const credential = EmailAuthProvider.credential(firebaseUser.email, currentPassword);
+    await reauthenticateWithCredential(firebaseUser, credential);
+    await updatePassword(firebaseUser, newPassword);
+  }
+
+  // Request password reset using Firebase Auth.
   async requestPasswordReset(data: ResetPasswordRequest): Promise<ApiResponse<{ message: string }>> {
     try {
-      const response = await apiClient.post<{ message: string }>(API_ENDPOINTS.PASSWORD_RESET.REQUEST, { email: data.email });
-
-      if (response.success) {
-        return response;
-      }
-
-      // Log error via errorService for user feedback
-      const err = new Error(response.error || 'Failed to request password reset');
-      try {
-        const { errorService } = await import('./errorService');
-        errorService.logError(err, { endpoint: API_ENDPOINTS.PASSWORD_RESET.REQUEST, payload: { email: data.email } }, 'medium');
-      } catch (_) {
-        // fail silently if dynamic import fails
-      }
-
-      return {
-        success: false,
-        error: response.error || 'Failed to request password reset',
-      };
-    } catch (error: any) {
-      console.error('Password reset request error:', error);
-
-      // Log error via errorService for user feedback
-      try {
-        const { errorService } = await import('./errorService');
-        errorService.logError(error instanceof Error ? error : new Error(String(error)), { endpoint: API_ENDPOINTS.PASSWORD_RESET.REQUEST, payload: { email: data.email } }, 'medium');
-      } catch (_) {
-        // fail silently if dynamic import fails
-      }
-
-      return {
-        success: false,
-        error: error?.message || 'Network error. Please try again later.',
-      };
+      if (!auth) throw new Error('Firebase Auth is not initialized.');
+      await sendPasswordResetEmail(auth, data.email.trim());
+      return { success: true, data: { message: 'Password reset link sent.' } };
+    } catch (error) {
+      return { success: false, error: this.getFirebaseErrorMessage(error, 'Could not send a password reset link.') };
     }
-  }
-
-  // Verify reset code
-  async verifyResetCode(email: string, code: string): Promise<ApiResponse<{ message: string }>> {
-    return apiClient.post<{ message: string }>(API_ENDPOINTS.PASSWORD_RESET.VERIFY_CODE, { email, code });
-  }
-
-  // Confirm password reset
-  async confirmPasswordReset(data: ConfirmPasswordResetRequest): Promise<ApiResponse<{ message: string }>> {
-    return apiClient.post<{ message: string }>(API_ENDPOINTS.PASSWORD_RESET.COMPLETE, data);
   }
 
   // Get current user
@@ -703,54 +714,91 @@ class AuthService {
 
   // Sign out
   async signOut(): Promise<void> {
-    try {
-      // Sign out from Firebase first
-      if (auth) {
-        await firebaseSignOut(auth);
-      }
-
-      // Clear all local storage
-      await this.clearAuthData();
-
-      // Reset current user state
-      this.currentUser = null;
-      this.authToken = null;
-      // Clear ApiClient token cache
-      try { apiClient.setAuthToken(''); } catch (_) { }
-
-      // Optional: Call your backend to invalidate the token if needed
-      try {
-        const token = await this.getToken();
-        if (token) {
-          await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT, {}, {
-            Authorization: `Bearer ${token}`,
-          });
-        }
-      } catch (apiError) {
-        console.warn('Failed to invalidate token on server:', apiError);
-        // Continue with logout even if server logout fails
-      }
-    } catch (error: any) {
-      console.error('Error during API signout:', error);
-    } finally {
-      // Clear local storage regardless of API call result
-      await this.clearAuthData();
+    if (auth) {
+      await firebaseSignOut(auth);
     }
+
+    this.currentUser = null;
+    this.authToken = null;
+    apiClient.setAuthToken('');
+    await this.clearAuthData();
   }
 
   // Helper methods
+  private isUserRole(role: unknown): role is User['role'] {
+    return role === 'consumer' || role === 'merchant' || role === 'driver';
+  }
+
+  async ensureUserProfile(firebaseUser: FirebaseUser, requestedRole?: string | null): Promise<User['role']> {
+    return this.resolveUserRole(firebaseUser, requestedRole);
+  }
+
+  private async resolveUserRole(firebaseUser: FirebaseUser, requestedRole?: string | null): Promise<User['role']> {
+    const response = await apiClient.get<{ id: string; role: string }>(API_ENDPOINTS.PROFILE.GET);
+    const profile = response.success ? response.data : undefined;
+    const role = this.isUserRole(profile?.role)
+      ? profile.role
+      : this.isUserRole(requestedRole) ? requestedRole : 'consumer';
+
+    if (!profile) {
+      await this.syncUserProfile(firebaseUser, role, {
+        full_name: firebaseUser.displayName || '',
+        phone_number: firebaseUser.phoneNumber || '',
+      });
+    }
+    return role;
+  }
+
+  private async syncUserProfile(
+    firebaseUser: FirebaseUser,
+    role: User['role'],
+    extra: { full_name: string; phone_number: string }
+  ): Promise<void> {
+    const token = await firebaseUser.getIdToken();
+    const response = await apiClient.callFunctionPost<{ id: string }>('user-sync', {
+      role,
+      fullName: extra.full_name,
+      phoneNumber: extra.phone_number,
+    }, {
+      Authorization: `Bearer ${token}`,
+    });
+    if (!response.success) {
+      throw new Error(response.error || 'Unable to sync your profile.');
+    }
+    if (!response.data?.id) {
+      throw new Error('Profile sync did not return a database user ID.');
+    }
+  }
+
+  private getFirebaseErrorMessage(error: unknown, fallback: string): string {
+    if (error && typeof error === 'object' && 'code' in error) {
+      const code = String(error.code);
+      if (code === 'auth/too-many-requests') return 'Too many attempts. Please try again later.';
+      if (code === 'auth/user-not-found') return 'No account was found for that email address.';
+      if (code === 'auth/invalid-email') return 'Enter a valid email address.';
+      if (code === 'auth/requires-recent-login') return 'Please sign in again before changing your password.';
+      if ('message' in error && typeof error.message === 'string') return error.message;
+    }
+    return error instanceof Error ? error.message : fallback;
+  }
+
   private async storeAuthData(authData: AuthResponse): Promise<void> {
     try {
       const tokenExpiry = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
+      const userWithIds: User = {
+        ...authData.user,
+        uid: authData.user.uid || authData.user.firebaseUid || authData.user.id,
+        firebaseUid: authData.user.firebaseUid || authData.user.uid || authData.user.id,
+        merchantId: authData.user.merchantId,
+      };
 
       await AsyncStorage.multiSet([
         [this.TOKEN_KEY, authData.token],
-        [this.USER_KEY, JSON.stringify(authData.user)],
+        [this.USER_KEY, JSON.stringify(userWithIds)],
         [this.ROLE_KEY, authData.user.role],
         ['tokenExpiry', tokenExpiry.toString()],
-        ['selectedRole', authData.user.role], // Update selected role to match actual user role
-        ['userEmail', authData.user.email], // Store email for offline use
-        // We don't store firebaseUid here as it's implicitly handled by Firebase auth state
+        ['selectedRole', authData.user.role],
+        ['userEmail', authData.user.email],
       ]);
 
       // Propagate token to ApiClient for centralized acquisition
@@ -795,8 +843,113 @@ class AuthService {
     }
   }
 
+  async normalizeUserFromFirebase(firebaseUser: FirebaseUser, requestedRole?: string | null, storedProfile?: Partial<User>): Promise<User> {
+    const backendProfile = await this.getUserProfileByFirebaseUid(firebaseUser.uid);
+    const storedProfileUid = storedProfile?.firebaseUid || storedProfile?.uid || storedProfile?.id;
+    const matchingStoredProfile = storedProfileUid === firebaseUser.uid ? storedProfile : undefined;
+    const profile = backendProfile || matchingStoredProfile;
+    const backendRole = this.isUserRole(profile?.role) ? profile.role : undefined;
+    const resolvedRole = backendRole || (this.isUserRole(requestedRole) ? requestedRole : 'consumer');
+    const backendId = backendProfile?.id ||
+      (matchingStoredProfile?.id && matchingStoredProfile.id !== firebaseUser.uid ? matchingStoredProfile.id : undefined);
+    const merchantId = typeof profile?.merchantId === 'string' ? profile.merchantId : await this.resolveMerchantIdFromSupabase(firebaseUser.uid || backendId || undefined);
+
+    return {
+      id: backendId || firebaseUser.uid,
+      uid: firebaseUser.uid,
+      firebaseUid: firebaseUser.uid,
+      email: firebaseUser.email || profile?.email || '',
+      firstName: profile?.firstName || firebaseUser.displayName?.split(' ')[0] || undefined,
+      lastName: profile?.lastName || firebaseUser.displayName?.split(' ').slice(1).join(' ') || undefined,
+      name: profile?.name || firebaseUser.displayName || '',
+      phone: firebaseUser.phoneNumber || profile?.phone || '',
+      role: resolvedRole,
+      isVerified: firebaseUser.emailVerified || Boolean(profile?.isVerified),
+      profileImageUrl: firebaseUser.photoURL || profile?.profileImageUrl || undefined,
+      createdAt: profile?.createdAt || new Date().toISOString(),
+      updatedAt: profile?.updatedAt || new Date().toISOString(),
+      merchantId: merchantId || profile?.merchantId || undefined,
+      driverId: profile?.driverId,
+    };
+  }
+
+  async getUserProfileByFirebaseUid(firebaseUid: string): Promise<Partial<User> | null> {
+    try {
+      const { supabase } = await import('../config/supabase');
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('firebase_uid', firebaseUid)
+        .maybeSingle();
+
+      if (error || !data) {
+        return null;
+      }
+
+      return {
+        id: data.id,
+        email: data.email,
+        name: data.full_name,
+        firstName: data.first_name,
+        lastName: data.last_name,
+        phone: data.phone_number,
+        role: data.role,
+        isVerified: data.is_verified,
+        merchantId: data.merchant_id,
+        driverId: data.driver_id,
+        createdAt: data.created_at || new Date().toISOString(),
+        updatedAt: data.updated_at || new Date().toISOString(),
+      };
+    } catch (error) {
+      console.warn('Unable to resolve user profile from Supabase:', error);
+      return null;
+    }
+  }
+
+  async resolveMerchantIdFromSupabase(firebaseUidOrUserId?: string | null): Promise<string | null> {
+    if (!firebaseUidOrUserId) {
+      return null;
+    }
+
+    try {
+      const { supabase } = await import('../config/supabase');
+      const { data: userRow, error: userError } = await supabase
+        .from('users')
+        .select('id, firebase_uid, merchant_id')
+        .or(`firebase_uid.eq.${firebaseUidOrUserId},id.eq.${firebaseUidOrUserId}`)
+        .maybeSingle();
+
+      if (userError || !userRow) {
+        return null;
+      }
+
+      if (userRow.merchant_id) {
+        return userRow.merchant_id;
+      }
+
+      const { data: merchantRow, error: merchantError } = await supabase
+        .from('merchants')
+        .select('id')
+        .eq('user_id', userRow.id)
+        .maybeSingle();
+
+      if (merchantError || !merchantRow?.id) {
+        return null;
+      }
+
+      return merchantRow.id;
+    } catch (error) {
+      console.warn('Could not resolve merchant ID from Supabase:', error);
+      return null;
+    }
+  }
+
   async getToken(): Promise<string | null> {
     try {
+      const firebaseUser = auth?.currentUser;
+      if (!firebaseUser?.emailVerified) return null;
+      this.currentUser = firebaseUser;
+
       // Check if Firebase user is available and get fresh token
       if (this.currentUser) {
         try {
@@ -818,7 +971,8 @@ class AuthService {
 
           return freshToken;
         } catch (firebaseError) {
-          console.warn('Firebase token refresh failed, using stored token');
+          console.warn('Firebase token refresh failed:', firebaseError);
+          return null;
         }
       }
 
@@ -838,7 +992,34 @@ class AuthService {
   async getStoredUser(): Promise<User | null> {
     try {
       const userData = await AsyncStorage.getItem(this.USER_KEY);
-      return userData ? JSON.parse(userData) : null;
+      if (!userData) {
+        return null;
+      }
+
+      const parsed = JSON.parse(userData) as Partial<User> | null;
+      if (!parsed) {
+        return null;
+      }
+
+      const normalized: User = {
+        id: parsed.id || parsed.firebaseUid || parsed.uid || '',
+        uid: parsed.uid || parsed.firebaseUid || parsed.id || '',
+        firebaseUid: parsed.firebaseUid || parsed.uid || parsed.id || '',
+        email: parsed.email || '',
+        firstName: parsed.firstName,
+        lastName: parsed.lastName,
+        name: parsed.name || [parsed.firstName, parsed.lastName].filter(Boolean).join(' ') || '',
+        phone: parsed.phone,
+        profileImageUrl: parsed.profileImageUrl,
+        role: this.isUserRole(parsed.role) ? parsed.role : 'consumer',
+        isVerified: parsed.isVerified,
+        createdAt: parsed.createdAt || new Date().toISOString(),
+        updatedAt: parsed.updatedAt || new Date().toISOString(),
+        merchantId: parsed.merchantId,
+        driverId: parsed.driverId,
+      };
+
+      return normalized;
     } catch (error) {
       console.error('Error getting stored user:', error);
       return null;

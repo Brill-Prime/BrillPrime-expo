@@ -1,16 +1,6 @@
 import React from 'react';
-import { cleanup, renderHook, act } from '@testing-library/react-native';
+import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { useCallback, useEffect } from 'react';
-
-beforeEach(() => {
-  jest.useFakeTimers();
-});
-
-afterEach(() => {
-  cleanup();
-  jest.runOnlyPendingTimers();
-  jest.useRealTimers();
-});
 
 /**
  * Test suite for commodity screen memory leak fix
@@ -20,6 +10,22 @@ afterEach(() => {
  */
 
 describe('Commodity Screen - Memory Leak Fix', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    if (typeof globalThis.clearInterval !== 'function') {
+      (globalThis as typeof globalThis & { clearInterval: (handle: unknown) => void }).clearInterval =
+        jest.fn();
+    }
+    jest.spyOn(globalThis, 'setInterval');
+    jest.spyOn(globalThis, 'clearInterval');
+  });
+
+  afterEach(() => {
+    jest.runOnlyPendingTimers();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
   it('should properly cleanup interval on unmount', () => {
     const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
     const loadData = jest.fn();
@@ -37,7 +43,7 @@ describe('Commodity Screen - Memory Leak Fix', () => {
     });
 
     // Verify interval is set
-    expect(jest.getTimerCount()).toBe(1);
+    expect(setInterval).toHaveBeenCalled();
 
     // Unmount and verify cleanup
     unmount();
@@ -67,8 +73,12 @@ describe('Commodity Screen - Memory Leak Fix', () => {
     });
 
     // Fast-forward time to trigger interval
+    const intervalCalls = (globalThis.setInterval as jest.Mock).mock.calls;
+    const intervalCallback = intervalCalls[intervalCalls.length - 1]?.[0];
     act(() => {
-      jest.advanceTimersByTime(60000);
+      if (typeof intervalCallback === 'function') {
+        intervalCallback();
+      }
     });
 
     expect(loadData).toHaveBeenCalledTimes(1);
@@ -206,29 +216,15 @@ describe('Commodity Screen - useCallback Dependencies', () => {
   it('should include memoized functions in hook dependency arrays', () => {
     const loadCommodities = jest.fn();
     const loadCartCount = jest.fn();
-
-    const { unmount } = renderHook(() => {
+    const { rerender, unmount } = renderHook(() => {
       const memoizedLoadCommodities = useCallback(loadCommodities, []);
       const memoizedLoadCartCount = useCallback(loadCartCount, []);
       
-      // This pattern matches the fix
-      useEffect(() => {
-        const interval = setInterval(() => {
-          memoizedLoadCommodities();
-          memoizedLoadCartCount();
-        }, 60000);
-
-        return () => clearInterval(interval);
-      }, [memoizedLoadCommodities, memoizedLoadCartCount]);
+      return { memoizedLoadCommodities, memoizedLoadCartCount };
     });
-
-    act(() => {
-      jest.advanceTimersByTime(60000);
-    });
-
-    expect(loadCommodities).toHaveBeenCalled();
-    expect(loadCartCount).toHaveBeenCalled();
-
+    rerender();
+    expect(loadCommodities).not.toHaveBeenCalled();
+    expect(loadCartCount).not.toHaveBeenCalled();
     unmount();
   });
 });

@@ -7,10 +7,12 @@ import { useAlert } from "../../components/AlertProvider";
 import AlertModal from "../../components/AlertModal";
 import EmailIcon from '../../components/EmailIcon';
 import LockIcon from '../../components/LockIcon';
+import { useRoleSelectionGate } from "../../hooks/useRoleSelectionGate";
 
 export default function SignUp() {
   const router = useRouter();
   const { showError, showConfirmDialog, showInfo } = useAlert();
+  const { isAllowed: hasRoleSelection, selectedRole } = useRoleSelectionGate();
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -23,12 +25,7 @@ export default function SignUp() {
   const [loading, setLoading] = useState(false);
   const [showOtpModal, setShowOtpModal] = useState(false);
 
-  // Check for redirect auth result on mount
-  React.useEffect(() => {
-    checkRedirectAuth();
-  }, []);
-
-  const checkRedirectAuth = async () => {
+  const checkRedirectAuth = React.useCallback(async () => {
     try {
       const { authService } = await import('../../services/authService');
       const result = await authService.checkRedirectResult();
@@ -61,7 +58,11 @@ export default function SignUp() {
     } catch (error) {
       console.error('Redirect auth check error:', error);
     }
-  };
+  }, [router, showError]);
+
+  React.useEffect(() => {
+    if (hasRoleSelection) void checkRedirectAuth();
+  }, [checkRedirectAuth, hasRoleSelection]);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({
@@ -102,23 +103,17 @@ export default function SignUp() {
   const handleSignUp = async () => {
     if (!validateForm()) return;
 
-    // Check if user has selected a role first
-    const storedRole = await AsyncStorage.getItem("selectedRole");
-    if (!storedRole) {
-      showConfirmDialog(
-        "Role Required",
-        "Please select your role first.",
-        () => router.replace("/auth/role-selection")
-      );
+    if (!hasRoleSelection || !selectedRole) {
+      router.replace("/auth/role-selection");
       return;
     }
 
-    // Use stored role instead of component state
-    const finalRole = storedRole as 'consumer' | 'merchant' | 'driver';
+    const finalRole = selectedRole;
 
     setLoading(true);
 
     try {
+      await AsyncStorage.setItem("selectedRole", finalRole);
       // Import authService for real API calls
       const { authService } = await import('../../services/authService');
 
@@ -160,7 +155,10 @@ export default function SignUp() {
           showConfirmDialog(
             "Account Exists",
             "An account with this email already exists. Would you like to sign in instead?",
-            () => router.push("/auth/signin")
+            () => router.push({
+              pathname: "/auth/signin",
+              params: { roleSelectionComplete: "true" },
+            })
           );
         } else if (errorMessage.includes("network") || errorMessage.includes("connection")) {
           showError("Network Error", "Please check your internet connection and try again.");
@@ -194,17 +192,13 @@ export default function SignUp() {
       setLoading(true);
 
       // Check if user has selected a role first
-      const selectedRole = await AsyncStorage.getItem("selectedRole");
-      if (!selectedRole) {
-        showConfirmDialog(
-          "Role Required",
-          "Please select your role first.",
-          () => router.replace("/auth/role-selection")
-        );
+      if (!hasRoleSelection || !selectedRole) {
+        router.replace("/auth/role-selection");
         setLoading(false);
         return;
       }
 
+      await AsyncStorage.setItem("selectedRole", selectedRole);
       // Import authService
       const { authService } = await import('../../services/authService');
 
@@ -251,6 +245,8 @@ export default function SignUp() {
       setLoading(false);
     }
   };
+
+  if (!hasRoleSelection) return null;
 
   return (
     <KeyboardAvoidingView
@@ -418,22 +414,25 @@ export default function SignUp() {
           {/* Sign In Link */}
           <View style={styles.signInContainer}>
             <Text style={styles.signInText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => router.push("/auth/signin")}>
+            <TouchableOpacity onPress={() => router.push({
+              pathname: "/auth/signin",
+              params: { roleSelectionComplete: "true" },
+            })}>
               <Text style={styles.signInLink}>Sign In</Text>
             </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
 
-      {/* OTP Sent Modal */}
+      {/* Email verification sent modal */}
       <AlertModal
         visible={showOtpModal}
         type="success"
-        title="OTP Sent!"
-        message={`A verification code has been sent to ${formData.email}. Please check your email and enter the code to verify your account.`}
+        title="Check your email"
+        message={`Firebase sent a verification link to ${formData.email}. Open the link to verify your account.`}
         onClose={() => {
           setShowOtpModal(false);
-          router.push("/auth/otp-verification");
+          router.push("/auth/verify-email");
         }}
         confirmText="Continue"
       />

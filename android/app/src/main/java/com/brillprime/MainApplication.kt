@@ -1,4 +1,4 @@
-package com.brillprime.app
+package com.brillprime
 
 import android.app.Application
 import android.content.res.Configuration

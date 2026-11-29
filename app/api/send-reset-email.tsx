@@ -1,8 +1,8 @@
 import React from "react";
 import { View, Text } from "react-native";
 
-// This is a placeholder API route component
-// In a real app, this would be a server-side API endpoint
+// Password resets are sent by Firebase from authService.requestPasswordReset.
+// This route is not a server endpoint and is retained only for Expo Router compatibility.
 export default function SendResetEmailAPI() {
   return (
     <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>

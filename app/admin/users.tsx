@@ -15,8 +15,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAlert } from '../../components/AlertProvider';
+import { apiClient } from '../../services/api';
+import { authService } from '../../services/authService';
 
 interface User {
   id: string;
@@ -35,7 +35,6 @@ interface User {
 
 export default function AdminUserManagement() {
   const router = useRouter();
-  const { promptText } = useAlert();
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [refreshing, setRefreshing] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
@@ -84,73 +83,13 @@ export default function AdminUserManagement() {
 
   const loadUsers = async () => {
     try {
-      const token = await AsyncStorage.getItem('adminToken');
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/users`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const token = await authService.getToken();
+      if (!token) throw new Error('Admin authentication required');
+      const response = await apiClient.get<{ users: User[] }>('/functions/v1/admin/users', {
+        Authorization: `Bearer ${token}`,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUsers(data.users || []);
-      } else {
-        // Mock data fallback
-        const mockUsers: User[] = [
-          {
-            id: '1',
-            fullName: 'John Doe',
-            email: 'john@example.com',
-            phone: '+2348012345678',
-            role: 'CONSUMER',
-            status: 'ACTIVE',
-            kycStatus: 'APPROVED',
-            createdAt: '2024-01-15T10:30:00Z',
-            lastActive: '2024-01-20T15:45:00Z',
-            totalOrders: 25,
-            totalSpent: 125000,
-            rating: 4.8
-          },
-          {
-            id: '2',
-            fullName: 'Jane Smith',
-            email: 'jane@example.com',
-            phone: '+2348098765432',
-            role: 'MERCHANT',
-            status: 'ACTIVE',
-            kycStatus: 'APPROVED',
-            createdAt: '2024-01-10T09:20:00Z',
-            lastActive: '2024-01-20T16:30:00Z',
-            rating: 4.9
-          },
-          {
-            id: '3',
-            fullName: 'Mike Johnson',
-            email: 'mike@example.com',
-            phone: '+2347012345678',
-            role: 'DRIVER',
-            status: 'PENDING',
-            kycStatus: 'PENDING',
-            createdAt: '2024-01-18T14:15:00Z',
-            lastActive: '2024-01-19T10:00:00Z',
-            rating: 4.6
-          },
-          {
-            id: '4',
-            fullName: 'Sarah Williams',
-            email: 'sarah@example.com',
-            phone: '+2348087654321',
-            role: 'CONSUMER',
-            status: 'SUSPENDED',
-            kycStatus: 'APPROVED',
-            createdAt: '2023-12-05T08:00:00Z',
-            lastActive: '2024-01-15T12:00:00Z',
-            totalOrders: 5,
-            totalSpent: 15000
-          }
-        ];
-        setUsers(mockUsers);
-      }
+      if (!response.success) throw new Error(response.error || 'Failed to load users');
+      setUsers(response.data?.users || []);
     } catch (error) {
       console.error('Error loading users:', error);
     }
@@ -162,11 +101,7 @@ export default function AdminUserManagement() {
     setRefreshing(false);
   };
 
-  const handleUserAction = async (
-    userId: string,
-    action: 'activate' | 'suspend' | 'ban' | 'delete',
-    reason = suspensionReason,
-  ) => {
+  const handleUserAction = async (userId: string, action: 'activate' | 'suspend' | 'ban' | 'delete') => {
     Alert.alert(
       'Confirm Action',
       `Are you sure you want to ${action} this user?`,
@@ -177,19 +112,16 @@ export default function AdminUserManagement() {
           style: action === 'delete' || action === 'ban' ? 'destructive' : 'default',
           onPress: async () => {
             try {
-              const token = await AsyncStorage.getItem('adminToken');
-              const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/users/${userId}/${action}`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                  reason
-                })
+              const token = await authService.getToken();
+              if (!token) throw new Error('Admin authentication required');
+              const response = await apiClient.post<{ status: string }>('/functions/v1/admin/users/action', {
+                userId,
+                action,
+                reason: suspensionReason,
+              }, {
+                Authorization: `Bearer ${token}`,
               });
-
-              if (!response.ok) throw new Error(`Failed to ${action} user`);
+              if (!response.success) throw new Error(response.error || `Failed to ${action} user`);
 
               setUsers(prev => prev.map(user =>
                 user.id === userId
@@ -434,15 +366,15 @@ export default function AdminUserManagement() {
                   {selectedUser.status === 'ACTIVE' && (
                     <TouchableOpacity
                       style={[styles.actionButton, { backgroundColor: '#f59e0b' }]}
-                      onPress={async () => {
-                        const reason = await promptText({
-                          title: 'Suspend User',
-                          message: 'Enter suspension reason:',
-                          confirmText: 'Continue',
-                        });
-                        if (reason === null) return;
-                        setSuspensionReason(reason);
-                        handleUserAction(selectedUser.id, 'suspend', reason);
+                      onPress={() => {
+                        Alert.prompt(
+                          'Suspend User',
+                          'Enter suspension reason:',
+                          (reason) => {
+                            setSuspensionReason(reason || '');
+                            handleUserAction(selectedUser.id, 'suspend');
+                          }
+                        );
                       }}
                     >
                       <Text style={styles.actionButtonText}>Suspend</Text>

@@ -1,4 +1,10 @@
 import { supabase } from '../config/supabase';
+
+const COMMODITY_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const isValidCommodityId = (id: string): boolean =>
+  COMMODITY_UUID_PATTERN.test(id);
 import { authService } from './authService';
 import type { CommodityFormData } from '../utils/commodityUtils';
 
@@ -277,6 +283,10 @@ class CommodityService {
    * Get commodity by ID
    */
   async getCommodityById(commodityId: string): Promise<{ success: boolean; commodity?: Commodity; error?: string }> {
+    if (!isValidCommodityId(commodityId)) {
+      return { success: false, error: 'A valid commodity ID is required' };
+    }
+
     try {
       const { data, error } = await supabase
         .from('products')
@@ -330,6 +340,62 @@ class CommodityService {
       console.error('Error fetching commodities:', error);
       return { success: false, error: String(error) };
     }
+  }
+
+  async updateStock(commodityId: string, stockQuantity: number): Promise<{ success: boolean; error?: string }> {
+    if (!Number.isInteger(stockQuantity) || stockQuantity < 0) {
+      return { success: false, error: 'Stock quantity must be a non-negative whole number' };
+    }
+
+    try {
+      const merchantResult = await this.getMerchantId();
+      if (!merchantResult.success || !merchantResult.merchantId) {
+        return { success: false, error: merchantResult.error || 'Failed to get merchant ID' };
+      }
+
+      const { data, error } = await supabase
+        .from('products')
+        .update({ stock_quantity: stockQuantity })
+        .eq('id', commodityId)
+        .eq('merchant_id', merchantResult.merchantId)
+        .select('id')
+        .maybeSingle();
+
+      if (error) {
+        console.error('Database stock update error:', error);
+        return { success: false, error: error.message };
+      }
+      if (!data) {
+        return { success: false, error: 'Product not found for this merchant' };
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error('Error updating product stock:', error);
+      return { success: false, error: String(error) };
+    }
+  }
+
+  async subscribeToMerchantCommodities(
+    merchantId: string,
+    callback: () => void
+  ): Promise<() => void> {
+    const channel = supabase
+      .channel(`merchant-inventory:${merchantId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'products', filter: `merchant_id=eq.${merchantId}` },
+        callback
+      )
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Merchant inventory realtime subscription failed:', error || status);
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }
 
   /**

@@ -13,8 +13,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAlert } from '../../components/AlertProvider';
+import { apiClient } from '../../services/api';
+import { authService } from '../../services/authService';
 
 interface SystemMetrics {
   platform: {
@@ -22,54 +22,54 @@ interface SystemMetrics {
     activeUsers: number;
     onlineDrivers: number;
     activeMerchants: number;
-    systemUptime: number;
+    systemUptime: number | null;
     serverHealth: string;
   };
   transactions: {
     totalTransactions: number;
     todayTransactions: number;
     pendingTransactions: number;
-    disputedTransactions: number;
+    disputedTransactions: number | null;
     totalVolume: number;
-    escrowBalance: number;
+    escrowBalance: number | null;
   };
   security: {
-    fraudAlerts: number;
-    suspiciousActivities: number;
+    fraudAlerts: number | null;
+    suspiciousActivities: number | null;
     blockedUsers: number;
-    securityIncidents: number;
+    securityIncidents: number | null;
   };
 }
 
 export default function AdminControlCenter() {
   const router = useRouter();
-  const { promptText } = useAlert();
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(false); // Added loading state
+  const [metricsError, setMetricsError] = useState<string | null>(null);
   const [systemMetrics, setSystemMetrics] = useState<SystemMetrics>({
     platform: {
-      totalUsers: 12543,
-      activeUsers: 1845,
-      onlineDrivers: 234,
-      activeMerchants: 456,
-      systemUptime: 172800, // 48 hours in seconds
-      serverHealth: 'Excellent'
+      totalUsers: 0,
+      activeUsers: 0,
+      onlineDrivers: 0,
+      activeMerchants: 0,
+      systemUptime: 0,
+      serverHealth: 'Unavailable'
     },
     transactions: {
-      totalTransactions: 98765,
-      todayTransactions: 342,
-      pendingTransactions: 23,
-      disputedTransactions: 5,
-      totalVolume: 15780000,
-      escrowBalance: 2340000
+      totalTransactions: 0,
+      todayTransactions: 0,
+      pendingTransactions: 0,
+      disputedTransactions: 0,
+      totalVolume: 0,
+      escrowBalance: 0
     },
     security: {
-      fraudAlerts: 3,
-      suspiciousActivities: 8,
-      blockedUsers: 12,
-      securityIncidents: 1
+      fraudAlerts: 0,
+      suspiciousActivities: 0,
+      blockedUsers: 0,
+      securityIncidents: 0
     }
   });
 
@@ -85,22 +85,19 @@ export default function AdminControlCenter() {
 
   const loadSystemMetrics = async () => {
     try {
-      const token = await AsyncStorage.getItem('adminToken');
-      const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL || 'https://api.brillprime.com'}/api/admin/system-metrics`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+      const token = await authService.getToken();
+      if (!token) throw new Error('Admin authentication required');
+      const response = await apiClient.get<SystemMetrics>('/functions/v1/admin/system-metrics', {
+        Authorization: `Bearer ${token}`,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        setSystemMetrics(data);
-      } else {
-        console.log('Using mock system metrics');
+      if (!response.success) throw new Error(response.error || 'Failed to load system metrics');
+      if (response.data) {
+        setSystemMetrics(response.data);
+        setMetricsError(null);
       }
     } catch (error) {
       console.error('Error loading system metrics:', error);
-      // Continue using mock data as fallback
+      setMetricsError(error instanceof Error ? error.message : 'System metrics are unavailable.');
     }
   };
 
@@ -110,14 +107,16 @@ export default function AdminControlCenter() {
     setRefreshing(false);
   };
 
-  const formatCurrency = (amount: number) => {
+  const formatCurrency = (amount: number | null) => {
+    if (amount === null) return 'Not configured';
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency: 'NGN'
     }).format(amount);
   };
 
-  const formatUptime = (seconds: number) => {
+  const formatUptime = (seconds: number | null) => {
+    if (seconds === null) return 'Not reported';
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     return `${hours}h ${minutes}m`;
@@ -130,33 +129,32 @@ export default function AdminControlCenter() {
 
       switch (action) {
         case 'announcement':
-          {
-            const text = await promptText({
-              title: 'Send Announcement',
-              message: 'Enter your announcement message:',
-              confirmText: 'Send',
-              multiline: true,
-            });
-            if (text && text.trim()) {
-              try {
-                const result = await adminService.sendAnnouncement({
-                  title: 'Platform Announcement',
-                  message: text.trim(),
-                  targetAudience: 'all',
-                  priority: 'medium'
-                });
+          Alert.prompt(
+            'Send Announcement',
+            'Enter your announcement message:',
+            async (text) => {
+              if (text && text.trim()) {
+                try {
+                  const result = await adminService.sendAnnouncement({
+                    title: 'Platform Announcement',
+                    message: text.trim(),
+                    targetAudience: 'all',
+                    priority: 'medium'
+                  });
 
-                if (result.success) {
-                  Alert.alert('Success', 'Announcement sent successfully to all users');
-                } else {
-                  Alert.alert('Error', result.error || 'Failed to send announcement');
+                  if (result.success) {
+                    Alert.alert('Success', 'Announcement sent successfully to all users');
+                  } else {
+                    Alert.alert('Error', result.error || 'Failed to send announcement');
+                  }
+                } catch (error) {
+                  console.error('Send announcement error:', error);
+                  Alert.alert('Error', 'Failed to send announcement');
                 }
-              } catch (error) {
-                console.error('Send announcement error:', error);
-                Alert.alert('Error', 'Failed to send announcement');
               }
-            }
-          }
+            },
+            'plain-text'
+          );
           break;
         case 'maintenance':
           Alert.alert(
@@ -311,6 +309,17 @@ export default function AdminControlCenter() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
+        {metricsError ? (
+          <View style={{ padding: 24, alignItems: 'center' }}>
+            <Text style={{ color: 'white', textAlign: 'center', marginBottom: 16 }}>
+              System metrics are unavailable: {metricsError}
+            </Text>
+            <TouchableOpacity onPress={() => void loadSystemMetrics()}>
+              <Text style={{ color: 'white', fontWeight: '700' }}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
         {/* System Status Cards */}
         <View style={styles.metricsGrid}>
           <MetricCard
@@ -331,8 +340,8 @@ export default function AdminControlCenter() {
 
           <MetricCard
             title="Security Alerts"
-            value={systemMetrics.security.fraudAlerts}
-            subtitle={`${systemMetrics.security.securityIncidents} incidents today`}
+            value={systemMetrics.security.fraudAlerts ?? '—'}
+            subtitle={`${systemMetrics.security.securityIncidents ?? '—'} incidents today`}
             icon="shield-checkmark"
             color="#ef4444"
           />
@@ -414,7 +423,7 @@ export default function AdminControlCenter() {
               <View style={styles.activityItem}>
                 <Text style={styles.activityLabel}>Disputed Transactions</Text>
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{systemMetrics.transactions.disputedTransactions}</Text>
+                  <Text style={styles.badgeText}>{systemMetrics.transactions.disputedTransactions ?? '—'}</Text>
                 </View>
               </View>
             </View>
@@ -428,7 +437,7 @@ export default function AdminControlCenter() {
               <View style={styles.activityItem}>
                 <Text style={styles.activityLabel}>Suspicious Activities</Text>
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{systemMetrics.security.suspiciousActivities}</Text>
+                  <Text style={styles.badgeText}>{systemMetrics.security.suspiciousActivities ?? '—'}</Text>
                 </View>
               </View>
               <View style={styles.activityItem}>
@@ -440,7 +449,7 @@ export default function AdminControlCenter() {
               <View style={styles.activityItem}>
                 <Text style={styles.activityLabel}>Security Incidents</Text>
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{systemMetrics.security.securityIncidents}</Text>
+                  <Text style={styles.badgeText}>{systemMetrics.security.securityIncidents ?? '—'}</Text>
                 </View>
               </View>
             </View>
@@ -542,6 +551,8 @@ export default function AdminControlCenter() {
               </TouchableOpacity>
             </View>
           </View>
+        )}
+          </>
         )}
       </ScrollView>
       {loading && (

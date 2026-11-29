@@ -66,8 +66,8 @@ export default function ConsumerEditProfileScreen() {
           lastName: userData.lastName || '',
           email: userData.email || '',
           phone: userData.phone || '',
-          dateOfBirth: '', // TODO: Add to database schema
-          gender: '', // TODO: Add to database schema
+          dateOfBirth: userData.dateOfBirth || '',
+          gender: userData.gender || '',
           profileImage: userData.profileImageUrl || undefined,
         };
         setProfile(profileData);
@@ -267,6 +267,18 @@ export default function ConsumerEditProfileScreen() {
         lastName: profile.lastName,
         email: profile.email,
         phone: profile.phone,
+        dateOfBirth: (() => {
+          const parts = profile.dateOfBirth.split('/');
+          return parts.length === 3
+            ? `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`
+            : profile.dateOfBirth;
+        })(),
+        gender: ({
+          Male: 'male',
+          Female: 'female',
+          Other: 'other',
+          'Prefer not to say': 'prefer_not_to_say',
+        } as Record<string, string>)[profile.gender] || profile.gender,
         profileImageUrl: profileImageUrl
       });
 

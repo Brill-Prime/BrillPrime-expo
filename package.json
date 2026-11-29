@@ -4,16 +4,22 @@
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
-    "android": "expo prebuild --platform android --no-install && expo run:android",
+    "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "node scripts/start-expo.js --web --port 5000",
     "dev": "node scripts/start-expo.js --web --port 5000",
     "test": "jest",
+    "test:unit": "jest --runInBand services/__tests__",
+    "test:integration": "jest --runInBand components/__tests__ app/commodity/__tests__",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "lint": "eslint .",
+    "security:audit": "npm audit --omit=dev --audit-level=critical",
     "start:web": "expo start --web --port 5000",
     "start:android": "node scripts/start-expo.js --android",
     "start:android:clear": "node scripts/clear-expo-cache.js && node scripts/start-expo.js --android --clear",
-    "start:android:offline": "node scripts/clear-expo-cache.js && node scripts/start-expo.js --android --clear --offline-validation"
+    "start:android:offline": "node scripts/clear-expo-cache.js && node scripts/start-expo.js --android --clear --offline-validation",
+    "start:go": "expo start --go",
+    "start:android:go": "node scripts/start-expo.js --android --go"
   },
   "jest": {
     "preset": "jest-expo"
@@ -21,6 +27,7 @@
   "dependencies": {
     "@dataconnect/admin-generated": "file:src/dataconnect-admin-generated",
     "@dataconnect/generated": "file:src/dataconnect-generated",
+    "@expo/schema-utils": "^0.1.9",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/netinfo": "11.4.1",
@@ -30,20 +37,19 @@
     "@react-navigation/native-stack": "^7.3.10",
     "@sendgrid/mail": "^8.1.5",
     "@supabase/supabase-js": "^2.84.0",
+    "@tanstack-query-firebase/react": "^2.1.1",
     "@tanstack/react-query": "^5.90.2",
     "@types/cors": "^2.8.19",
     "@types/lodash": "^4.17.20",
     "@types/node": "^24.5.2",
     "@types/ws": "^8.18.1",
-    "concurrently": "^9.2.1",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "eslint-config-expo": "~10.0.0",
     "expo": "~54.0.37",
-    "expo-asset": "~12.0.13",
+    "expo-asset": "~12.0.14",
     "expo-blur": "~15.0.7",
     "expo-build-properties": "~1.0.9",
-    "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.14",
     "expo-dev-client": "~6.0.21",
     "expo-document-picker": "~14.0.7",
@@ -63,7 +69,6 @@
     "expo-store-review": "~9.0.8",
     "expo-symbols": "~1.0.7",
     "expo-system-ui": "~6.0.8",
-    "expo-updates": "~29.0.20",
     "expo-web-browser": "~15.0.11",
     "firebase": "^12.3.0",
     "firebase-admin": "^13.6.0",
@@ -90,7 +95,6 @@
     "react-native-worklets": "0.5.1",
     "socket.io-client": "^4.8.1",
     "supabase": "^2.65.4",
-    "supabase-cli": "^0.0.21",
     "tsx": "^4.20.6",
     "ws": "^8.18.3"
   },
@@ -99,22 +103,17 @@
     "@testing-library/react-native": "^13.3.3",
     "@types/google.maps": "^3.58.1",
     "@types/react": "^19.1.10",
+    "@types/react-native": "^0.72.8",
     "eslint": "^9.39.5",
-    "jest": "~29.7.0",
-    "jest-expo": "~54.0.18",
+    "jest": "^29.7.0",
     "react-test-renderer": "19.1.0",
+    "jest-expo": "~54.0.0",
     "serve": "^14.2.5",
     "typescript": "^5.9.2"
   },
   "private": true,
-  "expo": {
-    "doctor": {
-      "appConfigFieldsNotSyncedCheck": {
-        "enabled": false
-      }
-    }
-  },
   "overrides": {
-    "@react-native-community/netinfo": "11.4.1"
+    "@react-native-community/netinfo": "11.4.1",
+    "shell-quote": "^1.11.0"
   }
 }

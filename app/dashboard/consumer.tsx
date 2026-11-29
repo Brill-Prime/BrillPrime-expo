@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Dimensions, Image, Platform } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Dimensions, Image } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from '@expo/vector-icons';
@@ -10,7 +10,6 @@ import { orderService } from "../../services/orderService";
 import { formatNaira } from "../../utils/currency";
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import * as Location from 'expo-location';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -19,7 +18,7 @@ export default function ConsumerDashboard() {
   const [userEmail, setUserEmail] = useState("");
   const [screenData, setScreenData] = useState(Dimensions.get('window'));
   const [cartItemCount, setCartItemCount] = useState(0);
-  const { user } = useAuth(); // Get user object from AuthContext
+  const { user, signOut } = useAuth();
 
   useEffect(() => {
     const subscription = Dimensions.addEventListener('change', ({ window }) => {
@@ -30,10 +29,12 @@ export default function ConsumerDashboard() {
   }, []);
 
   const [userStats, setUserStats] = useState({
-    totalOrders: 0,
-    totalSpent: 0,
-    favoriteCount: 0
+    totalOrders: null as number | null,
+    totalSpent: null as number | null,
+    favoriteCount: null as number | null
   });
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState<string | null>(null);
 
   const loadDashboardData = async () => {
     await loadCartCount();
@@ -51,18 +52,16 @@ export default function ConsumerDashboard() {
 
   // Refresh when component becomes visible
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      return;
-    }
-
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         loadDashboardData();
       }
     };
 
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
   }, []);
 
   const loadCartCount = async () => {
@@ -73,27 +72,35 @@ export default function ConsumerDashboard() {
   const loadUserData = async () => {
     try {
       const email = await AsyncStorage.getItem("userEmail");
-      setUserEmail(email || "user@brillprime.com");
+      setUserEmail(email || "");
     } catch (error) {
       console.error("Error loading user data:", error);
     }
   };
 
   const loadUserStats = async () => {
+    setStatsLoading(true);
+    setStatsError(null);
     try {
       // Load user orders
       const ordersResponse = await orderService.getUserOrders();
-      const orders = ordersResponse.success && ordersResponse.data ? ordersResponse.data.orders : [];
+      if (!ordersResponse.success || !ordersResponse.data) {
+        throw new Error(ordersResponse.error || 'Failed to load orders');
+      }
+      const orders = ordersResponse.data.orders;
       const totalOrders = orders.length;
 
       // Calculate total spent from completed orders
       const totalSpent = orders
-        .filter((order: any) => order.status === 'delivered' || order.status === 'completed')
-        .reduce((sum: number, order: any) => sum + (order.totalAmount || 0), 0);
+        .filter((order: any) => ['delivered', 'completed'].includes(String(order.status).toLowerCase()))
+        .reduce((sum: number, order: any) => sum + Number(order.total_amount ?? order.totalAmount ?? 0), 0);
 
       // Load favorites count
       const favoritesResponse = await favoritesService.getFavorites();
-      const favoriteCount = favoritesResponse.success && favoritesResponse.data ? favoritesResponse.data.length : 0;
+      if (!favoritesResponse.success || !favoritesResponse.data) {
+        throw new Error(favoritesResponse.error || 'Failed to load favorites');
+      }
+      const favoriteCount = favoritesResponse.data.length;
 
       setUserStats({
         totalOrders,
@@ -102,7 +109,9 @@ export default function ConsumerDashboard() {
       });
     } catch (error) {
       console.error("Error loading user stats:", error);
-      // Keep default values on error
+      setStatsError(error instanceof Error ? error.message : 'Failed to load dashboard data');
+    } finally {
+      setStatsLoading(false);
     }
   };
 
@@ -117,7 +126,7 @@ export default function ConsumerDashboard() {
           style: "destructive",
           onPress: async () => {
             try {
-              await AsyncStorage.multiRemove(["userToken", "userEmail", "userRole"]);
+              await signOut();
               router.replace("/");
             } catch (error) {
               console.error("Error signing out:", error);
@@ -181,52 +190,69 @@ export default function ConsumerDashboard() {
     loadDashboardData();
     checkLocationStatus();
 
-    // Subscribe to real-time order updates
-    const ordersChannel = supabase
-      .channel('orders')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'orders',
-          filter: `user_id=eq.${user?.id}`
-        },
-        (payload) => {
-          console.log('Order update:', payload);
-          // Refresh orders when changes occur
-          loadDashboardData();
-        }
-      )
-      .subscribe();
+    if (!user?.id) return;
+
+    let cancelled = false;
+    let ordersChannel: ReturnType<typeof supabase.channel> | undefined;
+    const subscribeToOrders = async () => {
+      const databaseUserId = await orderService.getInternalUserId();
+      if (cancelled) return;
+      if (!databaseUserId) {
+        console.warn('Skipping order realtime subscription: database user profile is unavailable.');
+        return;
+      }
+
+      ordersChannel = supabase
+        .channel(`consumer-orders-${databaseUserId}-${Date.now()}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'orders',
+            filter: `user_id=eq.${databaseUserId}`
+          },
+          (payload) => {
+            console.log('Order update:', payload);
+            loadDashboardData();
+          }
+        )
+        .subscribe((status, error) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.error('Order realtime subscription failed:', error || status);
+          }
+        });
+    };
+
+    void subscribeToOrders().catch((error) => {
+      console.error('Could not set up order realtime subscription:', error);
+    });
 
     return () => {
-      supabase.removeChannel(ordersChannel);
+      cancelled = true;
+      if (ordersChannel) {
+        void supabase.removeChannel(ordersChannel).then((status) => {
+          if (status === 'error') {
+            console.warn('Could not remove order realtime subscription.');
+          }
+        });
+      }
     };
   }, [user?.id]);
 
   const checkLocationStatus = async () => {
-    if (Platform.OS !== 'web') {
-      try {
-        const { status } = await Location.getForegroundPermissionsAsync();
-        setLocationStatus(status === 'granted' ? 'enabled' : 'disabled');
-      } catch (error) {
-        console.warn('Could not check native location permission:', error);
-        setLocationStatus('disabled');
-      }
-      return;
-    }
-
     if (typeof navigator !== 'undefined' && 'permissions' in navigator) {
       try {
         const permission = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
         setLocationStatus(permission.state === 'granted' ? 'enabled' : 'disabled');
+
+        // Listen for permission changes
         permission.onchange = () => {
           setLocationStatus(permission.state === 'granted' ? 'enabled' : 'disabled');
         };
       } catch (error) {
         console.log('Permission API not available');
-        setLocationStatus('enabled');
+        setLocationStatus('enabled'); // Assume enabled if we can't check
       }
     } else {
       setLocationStatus('enabled');
@@ -316,18 +342,29 @@ export default function ConsumerDashboard() {
           <Text style={styles.sectionTitle}>Your Stats</Text>
           <View style={styles.statsRow}>
             <View style={[styles.statCard, {backgroundColor: "#0B1A51"}]}>
-              <Text style={styles.statNumber}>{userStats.totalOrders}</Text>
+              <Text style={styles.statNumber}>{statsLoading ? '…' : userStats.totalOrders ?? '—'}</Text>
               <Text style={styles.statLabel}>Orders</Text>
             </View>
             <View style={[styles.statCard, {backgroundColor: "#0B1A51"}]}>
-              <Text style={styles.statNumber}>{formatNaira(userStats.totalSpent, { includeDecimals: false })}</Text>
+              <Text style={styles.statNumber}>
+                {statsLoading || userStats.totalSpent === null
+                  ? '—'
+                  : formatNaira(userStats.totalSpent, { includeDecimals: false })}
+              </Text>
               <Text style={styles.statLabel}>Total Spent</Text>
             </View>
             <View style={[styles.statCard, {backgroundColor: "#0B1A51"}]}>
-              <Text style={styles.statNumber}>{userStats.favoriteCount}</Text>
+              <Text style={styles.statNumber}>{statsLoading ? '…' : userStats.favoriteCount ?? '—'}</Text>
               <Text style={styles.statLabel}>Favorites</Text>
             </View>
           </View>
+          {statsError && (
+            <TouchableOpacity onPress={loadDashboardData}>
+              <Text style={{ color: '#b00020', textAlign: 'center', marginTop: 8 }}>
+                {statsError} Tap to retry.
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.quickActionsContainer}>

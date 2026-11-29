@@ -3,17 +3,22 @@
 export interface User {
   id: string;
   uid?: string; // Firebase UID
+  firebaseUid?: string;
   email: string;
   firstName?: string;
   lastName?: string;
   name?: string;
   phone?: string;
   profileImageUrl?: string;
+  dateOfBirth?: string;
+  gender?: string;
   role: "consumer" | "merchant" | "driver";
   isVerified?: boolean;
   createdAt: string;
   updatedAt: string;
   address?: string;
+  merchantId?: string;
+  driverId?: string;
   roles?: UserRoleStatus;
   currentRole?: "consumer" | "merchant" | "driver";
 }
@@ -154,7 +159,7 @@ export interface Transaction {
   id: string;
   userId: string;
   orderId?: string;
-  type: "purchase" | "refund" | "payment" | "reward";
+  type: "purchase" | "refund" | "payment" | "reward" | "withdrawal" | "deposit" | "fee" | "commission";
   amount: number;
   description: string;
   status: "pending" | "completed" | "failed" | "cancelled";
@@ -220,6 +225,8 @@ export interface UpdateProfileRequest {
   phone: string;
   address?: string;
   profileImageUrl?: string;
+  dateOfBirth?: string;
+  gender?: string;
 }
 
 export interface CreateOrderRequest {

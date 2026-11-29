@@ -74,7 +74,7 @@ class RoleManagementService {
   async switchRole(role: 'consumer' | 'merchant' | 'driver'): Promise<ApiResponse<{ success: boolean }>> {
     try {
       const roleStatus = await this.getRoleStatus();
-      
+
       if (!roleStatus) {
         return {
           success: false,
@@ -83,7 +83,7 @@ class RoleManagementService {
       }
 
       const targetRoleStatus = roleStatus[role];
-      
+
       if (!targetRoleStatus.isRegistered) {
         return {
           success: false,
@@ -127,7 +127,7 @@ class RoleManagementService {
   }> {
     try {
       const roleStatus = await this.getRoleStatus();
-      
+
       if (!roleStatus) {
         return {
           hasAccess: role === 'consumer',
@@ -136,7 +136,7 @@ class RoleManagementService {
       }
 
       const targetRoleStatus = roleStatus[role];
-      
+
       if (role === 'consumer') {
         return { hasAccess: true };
       }
@@ -170,7 +170,7 @@ class RoleManagementService {
   async registerForRole(request: RoleRegistrationRequest): Promise<ApiResponse<RoleVerification>> {
     try {
       const response = await apiClient.post<RoleVerification>(
-        '/api/profile/register-role',
+        API_ENDPOINTS.KYC.REGISTER_ROLE,
         request
       );
 
@@ -198,7 +198,7 @@ class RoleManagementService {
   async syncRoleStatusFromBackend(): Promise<ApiResponse<UserRoleStatus>> {
     try {
       const response = await apiClient.get<{ roleStatus: UserRoleStatus }>(
-        '/api/profile/role-status'
+        API_ENDPOINTS.KYC.ROLE_STATUS
       );
 
       if (response.success && response.data?.roleStatus) {

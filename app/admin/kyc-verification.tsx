@@ -14,7 +14,8 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiClient } from "../../services/api";
+import { authService } from "../../services/authService";
 
 interface KycDocument {
   id: string;
@@ -58,25 +59,17 @@ export default function AdminKYCVerification() {
 
   const loadKYCDocuments = async () => {
     try {
-      const token = await AsyncStorage.getItem("adminToken");
-      const response = await fetch(
-        `${
-          process.env.EXPO_PUBLIC_API_URL || "https://api.brillprime.com"
-        }/api/admin/kyc/documents`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        setDocuments(data.documents || []);
-      }
+      const token = await authService.getToken();
+      if (!token) throw new Error("Admin authentication required");
+      const response = await apiClient.get<{ documents: KycDocument[] }>("/functions/v1/admin/kyc", {
+        Authorization: `Bearer ${token}`,
+      });
+      if (!response.success) throw new Error(response.error || "Failed to load KYC documents");
+      setDocuments(response.data?.documents || []);
     } catch (error) {
       console.error("Error loading KYC documents:", error);
-      // Keep using mock data as fallback
+      setDocuments([]);
+      Alert.alert("Unable to load KYC", error instanceof Error ? error.message : "Please try again.");
     }
   };
 
@@ -139,26 +132,15 @@ export default function AdminKYCVerification() {
     if (!selectedDocument) return;
 
     try {
-      const token = await AsyncStorage.getItem("adminToken");
-      const response = await fetch(
-        `${
-          process.env.EXPO_PUBLIC_API_URL || "https://api.brillprime.com"
-        }/api/admin/kyc/approve`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            documentId: selectedDocument.id,
-            userId: selectedDocument.userId,
-            notes: actionNotes,
-          }),
-        }
-      );
-
-      if (!response.ok) throw new Error("Failed to approve document");
+      const token = await authService.getToken();
+      if (!token) throw new Error("Admin authentication required");
+      const response = await apiClient.post<{ status: string }>("/functions/v1/admin/kyc/action", {
+        documentId: selectedDocument.id,
+        userId: selectedDocument.userId,
+        action: "approve",
+        notes: actionNotes,
+      }, { Authorization: `Bearer ${token}` });
+      if (!response.success) throw new Error(response.error || "Failed to approve document");
 
       setDocuments((prev) =>
         prev.map((doc) =>
@@ -188,27 +170,16 @@ export default function AdminKYCVerification() {
     }
 
     try {
-      const token = await AsyncStorage.getItem("adminToken");
-      const response = await fetch(
-        `${
-          process.env.EXPO_PUBLIC_API_URL || "https://api.brillprime.com"
-        }/api/admin/kyc/reject`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            documentId: selectedDocument.id,
-            userId: selectedDocument.userId,
-            reason: rejectionReason.trim(),
-            notes: actionNotes,
-          }),
-        }
-      );
-
-      if (!response.ok) throw new Error("Failed to reject document");
+      const token = await authService.getToken();
+      if (!token) throw new Error("Admin authentication required");
+      const response = await apiClient.post<{ status: string }>("/functions/v1/admin/kyc/action", {
+        documentId: selectedDocument.id,
+        userId: selectedDocument.userId,
+        action: "reject",
+        reason: rejectionReason.trim(),
+        notes: actionNotes,
+      }, { Authorization: `Bearer ${token}` });
+      if (!response.success) throw new Error(response.error || "Failed to reject document");
 
       setDocuments((prev) =>
         prev.map((doc) =>
@@ -248,28 +219,19 @@ export default function AdminKYCVerification() {
           text: "Confirm",
           onPress: async () => {
             try {
-              const token = await AsyncStorage.getItem("adminToken");
-              const response = await fetch(
-                `${
-                  process.env.EXPO_PUBLIC_API_URL ||
-                  "https://api.brillprime.com"
-                }/api/admin/kyc/batch`,
+              const token = await authService.getToken();
+              if (!token) throw new Error("Admin authentication required");
+              const response = await apiClient.post<{ status: string }>(
+                "/functions/v1/admin/kyc/action",
                 {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                  },
-                  body: JSON.stringify({
-                    documentIds: selectedDocuments,
-                    action: action.toUpperCase(), // APPROVE or REJECT
-                    notes: actionNotes,
-                  }),
-                }
+                  documentIds: selectedDocuments,
+                  action,
+                  notes: actionNotes,
+                },
+                { Authorization: `Bearer ${token}` }
               );
-
-              if (!response.ok)
-                throw new Error(`Failed to ${action} documents`);
+              if (!response.success)
+                throw new Error(response.error || `Failed to ${action} documents`);
 
               setDocuments((prev) =>
                 prev.map((doc) =>

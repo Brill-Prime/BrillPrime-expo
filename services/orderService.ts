@@ -3,31 +3,190 @@
 
 import { supabase } from '../config/supabase';
 import { authService } from './authService';
-import { ApiResponse } from './api';
+import { apiClient, ApiResponse } from './api';
 import { Order } from './types';
 
 type OrderStatus = 'pending' | 'accepted' | 'preparing' | 'ready' | 'in_transit' | 'delivered' | 'cancelled' | 'rejected';
 
+export interface DriverProfile {
+  id: string;
+  is_available: boolean;
+  rating: number;
+  total_deliveries: number;
+  vehicle_type: string | null;
+  vehicle_plate: string | null;
+}
+
+function toDatabaseOrderStatus(status: string): string {
+  return status.toLowerCase() === 'accepted' ? 'CONFIRMED' : status.toUpperCase();
+}
+
+function fromDatabaseOrderStatus(status: string): string {
+  return status.toUpperCase() === 'CONFIRMED' ? 'accepted' : status.toLowerCase();
+}
+
 class OrderService {
+  private readonly userOrderSubscriptions = new Map<
+    string,
+    {
+      channel: ReturnType<typeof supabase.channel>;
+      listeners: Set<() => void>;
+    }
+  >();
+
   /**
-   * Resolve the internal Supabase user UUID from the stored Firebase UID.
+   * Resolve the internal Supabase user UUID from the authenticated profile function.
    */
-  private async getInternalUserId(): Promise<string | null> {
+  async getInternalUserId(): Promise<string | null> {
     try {
-      const userData = await authService.getStoredUser();
-      if (!userData?.id) return null;
-
-      const { data, error } = await supabase
-        .from('users')
-        .select('id')
-        .eq('firebase_uid', userData.id)
-        .single();
-
-      if (error || !data) return null;
-      return data.id;
+      const response = await apiClient.get<{ id: string }>('/functions/v1/profile');
+      return response.success ? response.data?.id || null : null;
     } catch {
       return null;
     }
+  }
+
+  async getInternalDriverId(): Promise<string | null> {
+    const userId = await this.getInternalUserId();
+    if (!userId) return null;
+
+    const { data, error } = await supabase
+      .from('drivers')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      console.error('Error resolving driver profile:', error);
+      return null;
+    }
+    return data?.id || null;
+  }
+
+  async getInternalDriverUserId(): Promise<string | null> {
+    const userId = await this.getInternalUserId();
+    if (!userId) return null;
+
+    const { data, error } = await supabase
+      .from('drivers')
+      .select('user_id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) {
+      console.error('Error resolving driver user:', error);
+      return null;
+    }
+    return data?.user_id || null;
+  }
+
+  async getDriverProfile(): Promise<ApiResponse<DriverProfile>> {
+    const driverId = await this.getInternalDriverId();
+    if (!driverId) return { success: false, error: 'Driver profile not found' };
+
+    const { data, error } = await supabase
+      .from('drivers')
+      .select('id, is_available, rating, total_deliveries, vehicle_type, vehicle_plate')
+      .eq('id', driverId)
+      .single();
+    if (error) return { success: false, error: error.message };
+    return { success: true, data: data as DriverProfile };
+  }
+
+  async setDriverAvailability(isAvailable: boolean): Promise<ApiResponse<void>> {
+    const driverId = await this.getInternalDriverId();
+    if (!driverId) return { success: false, error: 'Driver profile not found' };
+
+    const { data, error } = await supabase
+      .from('drivers')
+      .update({ is_available: isAvailable, updated_at: new Date().toISOString() })
+      .eq('id', driverId)
+      .select('id')
+      .maybeSingle();
+    if (error) return { success: false, error: error.message };
+    if (!data) return { success: false, error: 'Driver profile not found' };
+    return { success: true };
+  }
+
+  subscribeToDriverOrders(driverUserId: string, callback: () => void): () => void {
+    const channel = supabase
+      .channel(`driver-orders:${driverUserId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders', filter: `driver_id=eq.${driverUserId}` },
+        callback
+      )
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Driver order realtime subscription failed:', error || status);
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }
+
+  subscribeToDriverProfile(driverId: string, callback: () => void): () => void {
+    const channel = supabase
+      .channel(`driver-profile:${driverId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'drivers', filter: `id=eq.${driverId}` },
+        callback
+      )
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Driver profile realtime subscription failed:', error || status);
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }
+
+  async subscribeToUserOrders(callback: () => void): Promise<() => void> {
+    const userId = await this.getInternalUserId();
+    if (!userId) {
+      console.error('Cannot subscribe to consumer orders: user profile not found');
+      return () => {};
+    }
+
+    let subscription = this.userOrderSubscriptions.get(userId);
+    if (!subscription) {
+      const listeners = new Set<() => void>();
+      const channel = supabase
+        .channel(`consumer-orders:${userId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'orders', filter: `user_id=eq.${userId}` },
+          () => {
+            listeners.forEach(listener => listener());
+          }
+        )
+        .subscribe((status, error) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.error('Consumer order realtime subscription failed:', error || status);
+          }
+        });
+
+      subscription = { channel, listeners };
+      this.userOrderSubscriptions.set(userId, subscription);
+    }
+
+    const listener = () => callback();
+    subscription.listeners.add(listener);
+    let isSubscribed = true;
+
+    return () => {
+      if (!isSubscribed) return;
+      isSubscribed = false;
+      subscription?.listeners.delete(listener);
+
+      if (subscription?.listeners.size === 0 && this.userOrderSubscriptions.get(userId) === subscription) {
+        this.userOrderSubscriptions.delete(userId);
+        void supabase.removeChannel(subscription.channel);
+      }
+    };
   }
 
   // Get user orders (consumer view)
@@ -46,15 +205,14 @@ class OrderService {
         .from('orders')
         .select(`
           *,
-          merchant:merchants(id, name, address, location),
-          driver:users!orders_driver_id_fkey(id, first_name, last_name, phone_number),
+          merchant:merchants(id, business_name, address, location),
           items:order_items(*, product:products(id, name, image_url, unit))
         `)
-        .eq('consumer_id', userId)
+        .eq('user_id', userId)
         .order('created_at', { ascending: false });
 
       if (filters?.status) {
-        query = query.eq('status', filters.status);
+        query = query.eq('status', toDatabaseOrderStatus(filters.status));
       }
       if (filters?.limit) {
         query = query.limit(filters.limit);
@@ -69,7 +227,11 @@ class OrderService {
         return { success: false, error: error.message };
       }
 
-      return { success: true, data: { orders: data ?? [], total: data?.length ?? 0 } };
+      const orders = (data ?? []).map(order => ({
+        ...order,
+        status: fromDatabaseOrderStatus(order.status),
+      }));
+      return { success: true, data: { orders, total: orders.length } };
     } catch (error) {
       console.error('Error getting user orders:', error);
       return { success: false, error: String(error) };
@@ -81,8 +243,8 @@ class OrderService {
     status?: string;
   }): Promise<ApiResponse<{ orders: any[]; total: number }>> {
     try {
-      const userId = await this.getInternalUserId();
-      if (!userId) {
+      const driverUserId = await this.getInternalDriverUserId();
+      if (!driverUserId) {
         return { success: false, error: 'User not authenticated' };
       }
 
@@ -90,15 +252,15 @@ class OrderService {
         .from('orders')
         .select(`
           *,
-          merchant:merchants(id, name, address, latitude, longitude),
-          consumer:users!orders_consumer_id_fkey(id, first_name, last_name, phone_number),
+          merchant:merchants(id, business_name, address, location),
+          consumer:users!orders_user_id_fkey(id, full_name, phone_number),
           items:order_items(*, product:products(id, name, image_url, unit))
         `)
-        .eq('driver_id', userId)
+        .eq('driver_id', driverUserId)
         .order('created_at', { ascending: false });
 
       if (filters?.status) {
-        query = query.eq('status', filters.status);
+        query = query.eq('status', toDatabaseOrderStatus(filters.status));
       }
 
       const { data, error } = await query;
@@ -107,7 +269,11 @@ class OrderService {
         return { success: false, error: error.message };
       }
 
-      return { success: true, data: { orders: data ?? [], total: data?.length ?? 0 } };
+      const orders = (data ?? []).map(order => ({
+        ...order,
+        status: fromDatabaseOrderStatus(order.status),
+      }));
+      return { success: true, data: { orders, total: orders.length } };
     } catch (error) {
       console.error('Error getting driver orders:', error);
       return { success: false, error: String(error) };
@@ -121,9 +287,7 @@ class OrderService {
         .from('orders')
         .select(`
           *,
-          merchant:merchants(id, name, address, latitude, longitude),
-          consumer:users!orders_consumer_id_fkey(id, first_name, last_name, phone_number),
-          driver:users!orders_driver_id_fkey(id, first_name, last_name, phone_number),
+          merchant:merchants(id, business_name, address, location),
           items:order_items(*, product:products(id, name, image_url, unit))
         `)
         .eq('id', orderId)
@@ -133,11 +297,54 @@ class OrderService {
         return { success: false, error: error.message };
       }
 
-      return { success: true, data };
+      let driver: { id: string; full_name: string; phone_number?: string } | null = null;
+      if (data.driver_id) {
+        const { data: driverProfile, error: driverProfileError } = await supabase
+          .from('drivers')
+          .select('user_id')
+          .eq('user_id', data.driver_id)
+          .maybeSingle();
+        if (driverProfileError) return { success: false, error: driverProfileError.message };
+        const { data: driverData, error: driverError } = driverProfile?.user_id
+          ? await supabase
+            .from('users')
+            .select('id, full_name, phone_number')
+            .eq('id', driverProfile.user_id)
+            .maybeSingle()
+          : { data: null, error: null };
+        if (driverError) return { success: false, error: driverError.message };
+        driver = driverData;
+      }
+
+      return {
+        success: true,
+        data: { ...data, driver, status: fromDatabaseOrderStatus(data.status) },
+      };
     } catch (error) {
       console.error('Error getting order:', error);
       return { success: false, error: String(error) };
     }
+  }
+
+  async updateDeliveryAddress(orderId: string, address: string): Promise<ApiResponse<void>> {
+    const userId = await this.getInternalUserId();
+    if (!userId) return { success: false, error: 'User profile not found' };
+    if (!address.trim()) return { success: false, error: 'Delivery address is required' };
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update({ delivery_address: address.trim(), updated_at: new Date().toISOString() })
+      .eq('id', orderId)
+      .eq('user_id', userId)
+      .in('status', ['PENDING', 'CONFIRMED'])
+      .select('id')
+      .maybeSingle();
+
+    if (error) return { success: false, error: error.message };
+    if (!data) {
+      return { success: false, error: 'Order not found or delivery address can no longer be changed' };
+    }
+    return { success: true };
   }
 
   // Update order status — used by driver (mark picked up / delivered)
@@ -146,14 +353,21 @@ class OrderService {
     status: OrderStatus
   ): Promise<ApiResponse<any>> {
     try {
-      const { error } = await supabase
+      const driverUserId = await this.getInternalDriverUserId();
+      if (!driverUserId) return { success: false, error: 'Driver profile not found' };
+
+      const { data, error } = await supabase
         .from('orders')
-        .update({ status, updated_at: new Date().toISOString() })
-        .eq('id', orderId);
+        .update({ status: toDatabaseOrderStatus(status), updated_at: new Date().toISOString() })
+        .eq('id', orderId)
+        .eq('driver_id', driverUserId)
+        .select('id')
+        .maybeSingle();
 
       if (error) {
         return { success: false, error: error.message };
       }
+      if (!data) return { success: false, error: 'Order not assigned to this driver' };
 
       return { success: true };
     } catch (error) {
@@ -162,40 +376,35 @@ class OrderService {
     }
   }
 
-  async updateOrderNotes(orderId: string, notes: string): Promise<ApiResponse<any>> {
+  // Cancel an order owned by the current consumer while it is still cancellable.
+  async cancelOrder(orderId: string, reason?: string): Promise<ApiResponse<void>> {
     try {
-      const { error } = await supabase
-        .from('orders')
-        .update({ notes, updated_at: new Date().toISOString() })
-        .eq('id', orderId);
+      const userId = await this.getInternalUserId();
+      if (!userId) return { success: false, error: 'User profile not found' };
 
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
-      return { success: true };
-    } catch (error) {
-      console.error('Error updating order notes:', error);
-      return { success: false, error: String(error) };
-    }
-  }
-
-  // Cancel order
-  async cancelOrder(orderId: string, reason?: string): Promise<ApiResponse<any>> {
-    try {
-      const updateData: any = {
-        status: 'cancelled',
+      const updateData: Record<string, string> = {
+        status: 'CANCELLED',
         updated_at: new Date().toISOString(),
       };
       if (reason) updateData.notes = reason;
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('orders')
         .update(updateData)
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .eq('user_id', userId)
+        .in('status', ['PENDING', 'CONFIRMED'])
+        .select('id')
+        .maybeSingle();
 
       if (error) {
         return { success: false, error: error.message };
+      }
+      if (!data) {
+        return {
+          success: false,
+          error: 'Order not found or it can no longer be cancelled',
+        };
       }
 
       return { success: true };
@@ -211,6 +420,7 @@ class OrderService {
     tracking: {
       status: string;
       driverInfo?: {
+        id: string;
         name: string;
         phone?: string;
         location?: { latitude: number; longitude: number };
@@ -222,9 +432,7 @@ class OrderService {
         .from('orders')
         .select(`
           *,
-          merchant:merchants(id, name, address, latitude, longitude),
-          consumer:users!orders_consumer_id_fkey(id, first_name, last_name, phone_number),
-          driver:users!orders_driver_id_fkey(id, first_name, last_name, phone_number),
+          merchant:merchants(id, business_name, address, location),
           items:order_items(*, product:products(id, name, image_url, unit))
         `)
         .eq('id', orderId)
@@ -234,32 +442,46 @@ class OrderService {
         return { success: false, error: orderError?.message ?? 'Order not found' };
       }
 
-      let driverInfo: any = undefined;
-
+      let driverInfo: {
+        id: string;
+        name: string;
+        phone?: string;
+        location?: { latitude: number; longitude: number };
+      } | undefined;
       if (order.driver_id) {
-        const { data: driverLoc } = await supabase
-          .from('driver_locations')
-          .select('latitude, longitude, timestamp')
-          .eq('driver_id', order.driver_id)
-          .single();
+        const { data: driverProfile, error: profileError } = await supabase
+          .from('drivers')
+          .select('user_id')
+          .eq('user_id', order.driver_id)
+          .maybeSingle();
+        if (profileError) return { success: false, error: profileError.message };
+        if (!driverProfile?.user_id) {
+          return { success: false, error: 'Assigned driver profile not found' };
+        }
 
+        const [{ data: driver, error: driverError }, { data: driverLoc, error: locationError }] = await Promise.all([
+          supabase.from('users').select('full_name, phone_number').eq('id', driverProfile.user_id).maybeSingle(),
+          supabase.from('driver_locations').select('latitude, longitude').eq('driver_id', driverProfile.user_id).maybeSingle(),
+        ]);
+        if (driverError) return { success: false, error: driverError.message };
+        if (locationError) return { success: false, error: locationError.message };
         driverInfo = {
-          name: order.driver
-            ? `${order.driver.first_name} ${order.driver.last_name}`
-            : 'Driver',
-          phone: order.driver?.phone_number,
+          id: driverProfile.user_id,
+          name: driver?.full_name || 'Driver',
+          phone: driver?.phone_number || undefined,
           location: driverLoc
-            ? { latitude: driverLoc.latitude, longitude: driverLoc.longitude }
+            ? { latitude: Number(driverLoc.latitude), longitude: Number(driverLoc.longitude) }
             : undefined,
         };
       }
 
+      const normalizedOrder = { ...order, status: fromDatabaseOrderStatus(order.status) };
       return {
         success: true,
         data: {
-          order,
+          order: normalizedOrder,
           tracking: {
-            status: order.status,
+            status: normalizedOrder.status,
             driverInfo,
           },
         },
@@ -282,11 +504,11 @@ class OrderService {
         .from('orders')
         .select(`
           *,
-          merchant:merchants(id, name, address, latitude, longitude),
-          consumer:users!orders_consumer_id_fkey(id, first_name, last_name),
+          merchant:merchants(id, business_name, address, location),
+          consumer:users!orders_user_id_fkey(id, full_name, phone_number),
           items:order_items(*, product:products(id, name, image_url, unit))
         `)
-        .eq('status', 'ready')
+        .eq('status', 'READY')
         .is('driver_id', null)
         .order('created_at', { ascending: false });
 
@@ -306,12 +528,12 @@ class OrderService {
    */
   async claimOrder(orderId: string): Promise<{ success: boolean; alreadyClaimed?: boolean; error?: string }> {
     try {
-      const userId = await this.getInternalUserId();
-      if (!userId) return { success: false, error: 'Not authenticated' };
+      const driverUserId = await this.getInternalDriverUserId();
+      if (!driverUserId) return { success: false, error: 'Driver profile not found' };
 
       const { data, error } = await supabase
         .from('orders')
-        .update({ driver_id: userId, updated_at: new Date().toISOString() })
+        .update({ driver_id: driverUserId, updated_at: new Date().toISOString() })
         .eq('id', orderId)
         .eq('status', 'ready')
         .is('driver_id', null)
@@ -340,7 +562,7 @@ class OrderService {
       .channel('available_orders_pool')
       .on(
         'postgres_changes' as any,
-        { event: '*', schema: 'public', table: 'orders', filter: 'status=eq.ready' },
+        { event: '*', schema: 'public', table: 'orders', filter: 'status=eq.READY' },
         (payload: any) => {
           callback(payload.new ?? payload.old, payload.eventType);
         }
@@ -392,7 +614,7 @@ class OrderService {
       const { data, error } = await supabase
         .from('orders')
         .select('status, total_amount')
-        .eq('consumer_id', userId);
+        .eq('user_id', userId);
 
       if (error) {
         return { success: false, error: error.message };
@@ -403,10 +625,10 @@ class OrderService {
         success: true,
         data: {
           totalOrders: orders.length,
-          completedOrders: orders.filter(o => o.status === 'delivered').length,
-          pendingOrders: orders.filter(o => !['delivered', 'cancelled', 'rejected'].includes(o.status)).length,
+          completedOrders: orders.filter(o => o.status.toLowerCase() === 'delivered').length,
+          pendingOrders: orders.filter(o => !['delivered', 'cancelled', 'rejected'].includes(o.status.toLowerCase())).length,
           totalSpent: orders
-            .filter(o => o.status === 'delivered')
+            .filter(o => o.status.toLowerCase() === 'delivered')
             .reduce((sum, o) => sum + (o.total_amount ?? 0), 0),
         },
       };

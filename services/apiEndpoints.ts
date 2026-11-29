@@ -11,25 +11,6 @@ export const API_ENDPOINTS = {
     DETAILED: '/api/health/detailed',
   },
 
-  // Authentication
-  AUTH: {
-    REGISTER: '/api/auth/register',
-    LOGIN: '/api/auth/login',
-    SOCIAL_LOGIN: '/api/auth/social-login',
-    LOGOUT: '/api/auth/logout',
-    REFRESH: '/api/auth/refresh',
-    VERIFY_EMAIL: '/api/auth/verify-email',
-    VERIFY_OTP: '/api/auth/verify-otp',
-    RESEND_OTP: '/api/auth/resend-otp',
-  },
-
-  // Password Reset
-  PASSWORD_RESET: {
-    REQUEST: '/api/auth/forgot-password',
-    VERIFY_CODE: '/api/auth/verify-reset-code',
-    COMPLETE: '/api/auth/reset-password',
-  },
-
   // Users
   USERS: {
     LIST: '/api/users',
@@ -40,49 +21,51 @@ export const API_ENDPOINTS = {
 
   // Profile
   PROFILE: {
-    GET: '/api/profile',
-    UPDATE: '/api/profile',
+    GET: '/functions/v1/profile',
+    UPDATE: '/functions/v1/profile',
     ADDRESSES: {
-      LIST: '/api/profile/addresses',
-      CREATE: '/api/profile/addresses',
-      UPDATE: (id: string) => `/api/profile/addresses/${id}`,
-      DELETE: (id: string) => `/api/profile/addresses/${id}`,
+      LIST: '/functions/v1/account/addresses',
+      CREATE: '/functions/v1/account/addresses',
+      UPDATE: (id: string) => `/functions/v1/account/addresses/${encodeURIComponent(id)}`,
+      DELETE: (id: string) => `/functions/v1/account/addresses/${encodeURIComponent(id)}`,
     },
     PAYMENT_METHODS: {
-      LIST: '/api/profile/payment-methods',
-      CREATE: '/api/profile/payment-methods',
-      UPDATE: (id: string) => `/api/profile/payment-methods/${id}`,
-      DELETE: (id: string) => `/api/profile/payment-methods/${id}`,
+      LIST: '/functions/v1/account/payment-methods',
+      CREATE: '/functions/v1/account/payment-methods',
+      UPDATE: (id: string) => `/functions/v1/account/payment-methods/${encodeURIComponent(id)}`,
+      DELETE: (id: string) => `/functions/v1/account/payment-methods/${encodeURIComponent(id)}`,
     },
     PRIVACY_SETTINGS: {
-      GET: '/api/profile/privacy-settings',
-      UPDATE: '/api/profile/privacy-settings',
+      GET: '/functions/v1/account/privacy-settings',
+      UPDATE: '/functions/v1/account/privacy-settings',
     },
     CHANGE_PASSWORD: '/api/profile/change-password',
   },
-
-  // Products
-  PRODUCTS: {
-    LIST: '/api/products',
-    CREATE: '/api/products',
-    BY_ID: (id: string) => `/api/products/${id}`,
-    UPDATE: (id: string) => `/api/products/${id}`,
-    DELETE: (id: string) => `/api/products/${id}`,
+  FAVORITES: {
+    LIST: '/functions/v1/favorites',
+    CREATE: '/functions/v1/favorites',
+    REMOVE: (itemId: string) => `/functions/v1/favorites?itemId=${encodeURIComponent(itemId)}`,
   },
 
-  // Categories
-  CATEGORIES: {
-    LIST: '/api/categories',
-    CREATE: '/api/categories',
+  // Merchant catalog and operations
+  MERCHANTS: {
+    LIST: '/functions/v1/catalog/merchants',
+    BY_ID: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}`,
+    COMMODITIES: '/functions/v1/catalog/commodities',
+    BY_ID_COMMODITIES: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/commodities`,
+    SETTINGS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/settings`,
+    ORDERS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/orders`,
+    CUSTOMERS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/customers`,
+    ANALYTICS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/analytics`,
   },
 
   // Cart
   CART: {
-    GET: '/api/cart',
-    ADD: '/api/cart',
-    UPDATE: (itemId: string) => `/api/cart/${itemId}`,
-    REMOVE: (itemId: string) => `/api/cart/${itemId}`,
-    CLEAR: '/api/cart',
+    GET: '/functions/v1/cart-get',
+    ADD: '/functions/v1/cart-add',
+    UPDATE: (itemId: string) => `/functions/v1/cart-update/${encodeURIComponent(itemId)}`,
+    REMOVE: (itemId: string) => `/functions/v1/cart-delete/${encodeURIComponent(itemId)}`,
+    CLEAR: '/functions/v1/cart-delete',
   },
 
   // Orders
@@ -97,10 +80,10 @@ export const API_ENDPOINTS = {
 
   // Payments
   PAYMENTS: {
-    INITIALIZE: '/api/payments/initialize',
-    VERIFY: (reference: string) => `/api/payments/verify/${reference}`,
-    HISTORY: '/api/payments/history',
-    REFUND: '/api/payments/refund',
+    INITIALIZE: '/functions/v1/payment-process',
+    VERIFY: (reference: string) => `/functions/v1/payment-process/verify/${encodeURIComponent(reference)}`,
+    HISTORY: '/functions/v1/transactions',
+    REFUND: '/functions/v1/payment-process/refund',
   },
 
   // Escrow
@@ -128,9 +111,10 @@ export const API_ENDPOINTS = {
 
   // Notifications
   NOTIFICATIONS: {
-    LIST: '/api/notifications',
-    MARK_READ: (id: string) => `/api/notifications/${id}/read`,
-    MARK_ALL_READ: '/api/notifications/read-all',
+    LIST: '/functions/v1/account/notifications',
+    MARK_READ: (id: string) => `/functions/v1/account/notifications/${encodeURIComponent(id)}/read`,
+    MARK_ALL_READ: '/functions/v1/account/notifications/read-all',
+    UNREAD_COUNT: '/functions/v1/account/notifications/unread-count',
   },
 
   // Messages
@@ -142,44 +126,62 @@ export const API_ENDPOINTS = {
 
   // Ratings
   RATINGS: {
-    CREATE: '/api/ratings',
-    BY_USER: (userId: string) => `/api/ratings/user/${userId}`,
+    CREATE: '/functions/v1/catalog/ratings',
+    BY_USER: (userId: string) => `/functions/v1/catalog/ratings/user/${encodeURIComponent(userId)}`,
+  },
+
+  // KYC
+  KYC: {
+    PROFILE: '/functions/v1/kyc/profile',
+    STATUS: '/functions/v1/kyc/status',
+    ROLE_STATUS: '/functions/v1/kyc/role-status',
+    REGISTER_ROLE: '/functions/v1/kyc/register-role',
+    PERSONAL_INFO: '/functions/v1/kyc/personal-info',
+    BUSINESS_INFO: '/functions/v1/kyc/business-info',
+    DRIVER_INFO: '/functions/v1/kyc/driver-info',
+    DOCUMENTS: '/functions/v1/kyc/documents',
+    SUBMIT: '/functions/v1/kyc/submit',
   },
 
   // Admin
   ADMIN: {
+    ANNOUNCEMENTS: '/functions/v1/admin/announcements',
+    MAINTENANCE: '/functions/v1/admin/maintenance',
+    ANALYTICS: '/functions/v1/admin/analytics',
     USERS: {
-      LIST: '/api/admin-users',
-      CREATE: '/api/admin-users',
+      LIST: '/functions/v1/admin/users',
+      CREATE: '/functions/v1/admin/users',
+      ACTION: '/functions/v1/admin/users/action',
     },
     DASHBOARD: {
-      OVERVIEW: '/api/admin-dashboard/overview',
-      ALERTS: '/api/admin-dashboard/alerts',
+      OVERVIEW: '/functions/v1/admin/system-metrics',
+      ALERTS: '/functions/v1/admin/system-metrics/alerts',
     },
     MODERATION: {
-      LIST: '/api/admin/moderation',
-      ACTION: (reportId: string) => `/api/admin/moderation/${reportId}/action`,
+      LIST: '/functions/v1/admin/moderation',
+      ACTION: (reportId: string) => `/functions/v1/admin/moderation/${reportId}/action`,
     },
     CONTROL_CENTER: {
-      DASHBOARD: '/api/admin/control-center',
-      ACTION: '/api/admin/control-center/action',
+      DASHBOARD: '/functions/v1/admin/system-metrics',
+      ACTION: '/functions/v1/admin/maintenance',
     },
     ESCROW: {
-      LIST: '/api/admin/escrow-management',
-      ACTION: (escrowId: string) => `/api/admin/escrow-management/${escrowId}/action`,
+      LIST: '/functions/v1/admin/escrow',
+      ACTION: (escrowId: string) => `/functions/v1/admin/escrow/${escrowId}/action`,
     },
     KYC: {
-      LIST: '/api/admin/kyc-verification',
+      LIST: '/functions/v1/admin/kyc',
+      ACTION: '/functions/v1/admin/kyc/action',
     },
     REPORTS: {
       FINANCIAL: '/api/admin/reports/financial',
       USER_GROWTH: '/api/admin/reports/user-growth',
       PERFORMANCE: '/api/admin/reports/performance',
-      EXPORT: (reportType: string) => `/api/admin/reports/export/${reportType}`,
+      EXPORT: '/functions/v1/admin/reports/export',
     },
     SYSTEM_METRICS: {
-      OVERVIEW: '/api/admin/system-metrics',
-      HEALTH: '/api/admin/system-metrics/health',
+      OVERVIEW: '/functions/v1/admin/system-metrics',
+      HEALTH: '/functions/v1/admin/system-metrics/health',
     },
   },
 

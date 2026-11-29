@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
+  FlatList,
   TouchableOpacity,
   TextInput,
-  Image,
   Dimensions,
   Alert,
   ActivityIndicator,
@@ -15,21 +14,21 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image as ExpoImage } from 'expo-image';
 import { merchantService } from '../../services/merchantService';
 import { cartService } from '../../services/cartService';
+import { isValidCommodityId } from '../../services/commodityService';
 import { useAppContext } from '../../contexts/AppContext';
 import { FormErrorBoundary } from '../../components/FormErrorBoundary';
+import {
+  buildProductCategories,
+  filterProductsByCategory,
+  normalizeCategoryValue,
+} from '../../utils/productCategories';
 
 const { width } = Dimensions.get('window');
 
 // Interface definitions from the original code
-interface Category {
-  id: number;
-  name: string;
-  icon: string;
-  description?: string;
-}
-
 interface Product {
   id: string;
   name: string;
@@ -40,7 +39,7 @@ interface Product {
   rating: number;
   reviewCount: number;
   minimumOrder: number;
-  categoryId: number;
+  category?: string;
   merchantId: string;
   merchantName: string;
   merchantLocation: string;
@@ -62,7 +61,7 @@ export default function CommoditiesScreen() {
   const [commodities, setCommodities] = useState<any[]>([]);
   const [filteredCommodities, setFilteredCommodities] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -73,38 +72,17 @@ export default function CommoditiesScreen() {
   const [favorites, setFavorites] = useState<string[]>([]);
 
 
-  // Static categories (can be fetched from API if available)
-  const categories: Category[] = [
-    { id: 1, name: 'Fuel & Energy', icon: 'car-outline', description: 'Petrol, Diesel, Gas' },
-    { id: 2, name: 'Food & Beverages', icon: 'restaurant-outline', description: 'Fresh food, drinks' },
-    { id: 3, name: 'Supermarket/Convenience Store', icon: 'storefront-outline', description: 'Daily essentials, groceries' },
-    { id: 4, name: 'Medical & Health', icon: 'medical-outline', description: 'Healthcare products & services' },
-    { id: 5, name: 'Electronics', icon: 'phone-portrait-outline', description: 'Tech gadgets' },
-    { id: 6, name: 'Apparel & Clothing', icon: 'shirt-outline', description: 'Fashion & accessories' },
-    { id: 7, name: 'Beauty, Cosmetics & Personal Care', icon: 'rose-outline', description: 'Beauty & personal care' },
-    { id: 8, name: 'Art & Entertainment', icon: 'brush-outline', description: 'Creative arts & entertainment' },
-    { id: 9, name: 'Education', icon: 'school-outline', description: 'Educational services & materials' },
-    { id: 10, name: 'Event Planner', icon: 'calendar-outline', description: 'Event planning services' },
-    { id: 11, name: 'Finance', icon: 'card-outline', description: 'Financial services' },
-    { id: 12, name: 'Hotel', icon: 'bed-outline', description: 'Hospitality & accommodation' },
-    { id: 13, name: 'Non-profit Organisation', icon: 'heart-outline', description: 'Community & social services' },
-    { id: 14, name: 'Oil & Gas', icon: 'water-outline', description: 'Oil & gas products' },
-    { id: 15, name: 'Restaurant', icon: 'restaurant-outline', description: 'Dining & food services' },
-    { id: 16, name: 'Shopping & Retail', icon: 'bag-outline', description: 'Retail shopping' },
-    { id: 17, name: 'Ticket', icon: 'ticket-outline', description: 'Event & travel tickets' },
-    { id: 18, name: 'Toll Gate', icon: 'car-sport-outline', description: 'Toll gate services' },
-    { id: 19, name: 'Vehicle Service', icon: 'build-outline', description: 'Auto repair & maintenance' },
-  ];
+  const categories = useMemo(() => buildProductCategories(commodities), [commodities]);
 
-const loadCommodities = useCallback(async () => {
+  const loadCommodities = useCallback(async () => {
     try {
       setLoading(true);
       const response = await merchantService.getCommodities();
       if (response.success && response.data && Array.isArray(response.data)) {
-        const processedData = response.data.map((item: any) => ({
+        const processedData = response.data.map((item: any, index: number) => ({
           ...item,
-          id: item.id || item._id || `commodity_${Date.now()}_${Math.random()}`,
-          image: item.image || require('../../assets/images/generated-icon.png'),
+          id: String(item.id ?? item._id ?? `commodity-${index}`),
+          image: item.image || item.image_url || require('../../assets/images/generated-icon.png'),
           price: typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0,
           merchantId: item.merchantId || item.merchant?.id || '',
           merchantName: item.merchantName || item.merchant?.name || 'Unknown Merchant',
@@ -112,53 +90,15 @@ const loadCommodities = useCallback(async () => {
         setCommodities(processedData);
         setFilteredCommodities(processedData);
       } else {
-        // Load mock data if API fails
-        const mockCommodities = [
-          {
-            id: '1',
-            name: 'Premium Petrol',
-            price: 800,
-            unit: 'liter',
-            category: 'fuel',
-            merchantId: 'merchant_1',
-            merchantName: 'Shell Station',
-            image: require('../../assets/images/generated-icon.png'),
-            description: 'High quality premium petrol',
-          },
-          {
-            id: '2',
-            name: 'Diesel',
-            price: 750,
-            unit: 'liter',
-            category: 'fuel',
-            merchantId: 'merchant_1',
-            merchantName: 'Shell Station',
-            image: require('../../assets/images/generated-icon.png'),
-            description: 'Standard diesel fuel',
-          },
-        ];
-        setCommodities(mockCommodities);
-        setFilteredCommodities(mockCommodities);
+        setCommodities([]);
+        setFilteredCommodities([]);
+        Alert.alert('Products Unavailable', 'Products could not be loaded. Pull down to retry.');
       }
     } catch (error) {
       console.error('Error loading commodities:', error);
-      Alert.alert('Error', 'Failed to load commodities. Showing sample data.');
-      // Show sample data on error
-      const sampleData = [
-        {
-          id: 'sample_1',
-          name: 'Sample Product',
-          price: 1000,
-          unit: 'piece',
-          category: 'groceries',
-          merchantId: 'sample_merchant',
-          merchantName: 'Sample Store',
-          image: require('../../assets/images/generated-icon.png'),
-          description: 'Sample product',
-        },
-      ];
-      setCommodities(sampleData);
-      setFilteredCommodities(sampleData);
+      setCommodities([]);
+      setFilteredCommodities([]);
+      Alert.alert('Products Unavailable', 'Products could not be loaded. Pull down to retry.');
     } finally {
       setLoading(false);
     }
@@ -230,7 +170,7 @@ const loadCommodities = useCallback(async () => {
           unit: product.unit,
           merchantName: product.merchantName,
           merchantLocation: product.merchantLocation,
-          category: categories.find(c => c.id === product.categoryId)?.name.toLowerCase() || 'product',
+          category: normalizeCategoryValue(product.category) || 'product',
           dateAdded: new Date().toISOString(),
           inStock: product.inStock,
         };
@@ -259,8 +199,9 @@ const loadCommodities = useCallback(async () => {
     }
   };
 
-  const handleCategorySelect = (categoryId: number) => {
-    setSelectedCategory(String(categoryId));
+  const handleCategorySelect = (categoryKey: string) => {
+    setSelectedCategory(categoryKey);
+    setSearchQuery('');
     setViewMode('products');
   };
 
@@ -355,18 +296,25 @@ const loadCommodities = useCallback(async () => {
   };
 
   const viewCommodityDetails = (commodity: any) => {
+    if (commodity.isSample || !isValidCommodityId(String(commodity.id))) {
+      Alert.alert('Sample Product', 'This sample item is for display only and cannot be opened.');
+      return;
+    }
+
     router.push(`/commodity/${commodity.id}`);
   };
 
+  const selectedCategoryName = categories.find(category => category.key === selectedCategory)?.name;
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredCategories = categories.filter(category =>
-    category.name.toLowerCase().includes(searchQuery.toLowerCase())
+    category.name.toLowerCase().includes(normalizedSearch) ||
+    category.key.includes(normalizedSearch)
   );
 
-  const filteredProducts = commodities.filter(product => {
-    const matchesCategory = selectedCategory === 'all' ? true : product.category === selectedCategory;
-    const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+  const filteredProducts = filterProductsByCategory(commodities, selectedCategory).filter(product => {
+    const matchesSearch = String(product.name || '').toLowerCase().includes(normalizedSearch) ||
+      String(product.description || '').toLowerCase().includes(normalizedSearch);
+    return matchesSearch;
   });
 
   const responsivePadding = Math.max(20, screenDimensions.width * 0.05);
@@ -436,9 +384,49 @@ const loadCommodities = useCallback(async () => {
           </View>
         </View>
 
-        <ScrollView
+        <FlatList
           style={styles.content}
           showsVerticalScrollIndicator={false}
+          data={viewMode === 'products' && !loading ? filteredProducts : []}
+          keyExtractor={(item, index) => String(item.id || `commodity-${index}`)}
+          renderItem={({ item: commodity }) => (
+            <TouchableOpacity
+              style={styles.productCard}
+              onPress={() => viewCommodityDetails(commodity)}
+              activeOpacity={0.8}
+            >
+              <ExpoImage
+                source={commodity.image}
+                style={styles.productImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                recyclingKey={String(commodity.id)}
+              />
+              <View style={styles.productInfo}>
+                <Text style={styles.productName} numberOfLines={2}>{commodity.name}</Text>
+                <Text style={styles.merchantName} numberOfLines={1}>{commodity.merchantName}</Text>
+                <Text style={styles.productPrice}>₦{commodity.price.toLocaleString()}/{commodity.unit}</Text>
+                {commodity.isSample && (
+                  <Text style={styles.sampleLabel}>Sample item</Text>
+                )}
+                <TouchableOpacity
+                  style={styles.addButton}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    addToCart(commodity);
+                  }}
+                >
+                  <Ionicons name="cart-outline" size={16} color="#fff" />
+                  <Text style={styles.addButtonText}>Add to Cart</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          )}
+          ItemSeparatorComponent={() => <View style={styles.productSeparator} />}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          removeClippedSubviews
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -447,104 +435,98 @@ const loadCommodities = useCallback(async () => {
               tintColor="#4682B4"
             />
           }
-        >
-          <View style={{ paddingHorizontal: responsivePadding }}>
-
-            {/* Categories View */}
-            {viewMode === 'categories' && (
+          contentContainerStyle={{ paddingHorizontal: responsivePadding }}
+          ListHeaderComponent={
+            <View>
+              {viewMode === 'categories' && (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Browse Categories</Text>
                 <View style={styles.categoriesGrid}>
                   {filteredCategories.map((category) => (
                     <TouchableOpacity
-                      key={category.id}
+                      key={category.key}
                       style={styles.categoryCard}
-                      onPress={() => handleCategorySelect(category.id)}
+                      onPress={() => handleCategorySelect(category.key)}
                     >
                       <View style={styles.categoryIcon}>
                         <Ionicons name={category.icon as any} size={32} color="#4682B4" />
                       </View>
                       <Text style={styles.categoryName}>{category.name}</Text>
-                      <Text style={styles.categoryDescription}>{category.description}</Text>
+                      <Text style={styles.categoryDescription}>
+                        {category.productCount} {category.productCount === 1 ? 'product' : 'products'}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
               </View>
-            )}
+              )}
 
-            {/* Products View */}
-            {viewMode === 'products' && (
+              {viewMode === 'products' && (
               <View style={styles.section}>
                 <View style={styles.productsHeader}>
                   <TouchableOpacity
                     style={styles.backToCategoriesButton}
                     onPress={() => {
                       setViewMode('categories');
-                      setSelectedCategory('all');
+                      setSelectedCategory(null);
                     }}
                   >
                     <Ionicons name="chevron-back" size={20} color="#4682B4" />
                     <Text style={styles.backToCategoriesText}>Back to Categories</Text>
                   </TouchableOpacity>
+                  {selectedCategoryName && (
+                    <Text style={styles.sectionTitle}>{selectedCategoryName}</Text>
+                  )}
                   <Text style={styles.productsCount}>
                     {filteredProducts.length} products found
                   </Text>
                 </View>
-
-                {loading ? (
-                  <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="large" color="#4682B4" />
-                    <Text style={styles.loadingText}>Loading products...</Text>
-                  </View>
-                ) : filteredProducts.length === 0 ? (
-                  <View style={styles.emptyContainer}>
-                    <Ionicons name="basket-outline" size={64} color="#ccc" />
-                    <Text style={styles.emptyText}>No products found</Text>
-                    <Text style={styles.emptySubtext}>Try adjusting your search or filters</Text>
-                    <TouchableOpacity
-                      style={styles.refreshButton}
-                      onPress={loadCommodities}
-                    >
-                      <Text style={styles.refreshButtonText}>Refresh</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={styles.productsGrid}>
-                    {filteredProducts.map((commodity) => (
-                      <TouchableOpacity
-                        key={commodity.id}
-                        style={styles.productCard}
-                        onPress={() => viewCommodityDetails(commodity)}
-                        activeOpacity={0.8}
-                      >
-                        <Image
-                          source={commodity.image}
-                          style={styles.productImage}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.productInfo}>
-                          <Text style={styles.productName} numberOfLines={2}>{commodity.name}</Text>
-                          <Text style={styles.merchantName} numberOfLines={1}>{commodity.merchantName}</Text>
-                          <Text style={styles.productPrice}>₦{commodity.price.toLocaleString()}/{commodity.unit}</Text>
-                          <TouchableOpacity
-                            style={styles.addButton}
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              addToCart(commodity);
-                            }}
-                          >
-                            <Ionicons name="cart-outline" size={16} color="#fff" />
-                            <Text style={styles.addButtonText}>Add to Cart</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
               </View>
-            )}
-          </View>
-        </ScrollView>
+              )}
+            </View>
+          }
+          ListEmptyComponent={
+            viewMode === 'products' ? (
+              loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#4682B4" />
+                  <Text style={styles.loadingText}>Loading products...</Text>
+                </View>
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Ionicons name="basket-outline" size={64} color="#ccc" />
+                  <Text style={styles.emptyText}>No products found</Text>
+                  <Text style={styles.emptySubtext}>Try adjusting your search or filters</Text>
+                  <TouchableOpacity
+                    style={styles.refreshButton}
+                    onPress={loadCommodities}
+                  >
+                    <Text style={styles.refreshButtonText}>Refresh</Text>
+                  </TouchableOpacity>
+                </View>
+              )
+            ) : viewMode === 'categories' && (categories.length === 0 || filteredCategories.length === 0) ? (
+              loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#4682B4" />
+                  <Text style={styles.loadingText}>Loading categories...</Text>
+                </View>
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Ionicons name="pricetags-outline" size={64} color="#ccc" />
+                  <Text style={styles.emptyText}>
+                    {categories.length === 0 ? 'No categories available' : 'No matching categories'}
+                  </Text>
+                  <Text style={styles.emptySubtext}>
+                    {categories.length === 0
+                      ? 'Categories will appear when products are available.'
+                      : 'Try a different search.'}
+                  </Text>
+                </View>
+              )
+            ) : null
+          }
+        />
       </View>
     </FormErrorBoundary>
   );
@@ -687,6 +669,11 @@ const styles = StyleSheet.create({
     marginLeft: 5,
     fontFamily: 'Montserrat-SemiBold',
   },
+  sampleLabel: {
+    color: '#777',
+    fontSize: 11,
+    marginTop: 2,
+  },
   productsCount: {
     fontSize: 14,
     color: '#666',
@@ -705,6 +692,9 @@ const styles = StyleSheet.create({
   },
   productsGrid: {
     gap: 15,
+  },
+  productSeparator: {
+    height: 15,
   },
   productCard: {
     backgroundColor: '#fff',

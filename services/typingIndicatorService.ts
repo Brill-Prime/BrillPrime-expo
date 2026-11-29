@@ -12,6 +12,7 @@ export interface TypingIndicator {
 
 class TypingIndicatorService {
   private channel: RealtimeChannel | null = null;
+  private typingCallbacks = new Set<(indicator: TypingIndicator) => void>();
   private typingTimeouts: Map<string, NodeJS.Timeout> = new Map();
   private readonly TYPING_TIMEOUT = 3000; // 3 seconds
 
@@ -33,9 +34,39 @@ class TypingIndicatorService {
         },
       });
 
-      await this.channel.subscribe();
+      const channel = this.channel;
+      channel.on('broadcast', { event: 'typing' }, ({ payload }) => {
+        for (const callback of this.typingCallbacks) {
+          callback(payload as TypingIndicator);
+        }
+      });
+
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+
+        channel.subscribe((status, error) => {
+          if (settled) return;
+
+          if (status === 'SUBSCRIBED') {
+            settled = true;
+            resolve();
+            return;
+          }
+
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            settled = true;
+            reject(new Error(
+              `Typing channel failed to join (${status})${error?.message ? `: ${error.message}` : ''}`
+            ));
+          }
+        });
+      });
     } catch (error) {
       console.error('Error initializing typing indicator:', error);
+      if (this.channel) {
+        await supabase.removeChannel(this.channel);
+        this.channel = null;
+      }
       throw error;
     }
   }
@@ -83,23 +114,10 @@ class TypingIndicatorService {
   onTypingIndicator(
     callback: (indicator: TypingIndicator) => void
   ): () => void {
-    if (!this.channel) {
-      console.warn('Channel not initialized');
-      return () => {};
-    }
-
-    const handler = this.channel.on(
-      'broadcast',
-      { event: 'typing' },
-      ({ payload }) => {
-        callback(payload as TypingIndicator);
-      }
-    );
+    this.typingCallbacks.add(callback);
 
     return () => {
-      if (this.channel) {
-        this.channel.unsubscribe();
-      }
+      this.typingCallbacks.delete(callback);
     };
   }
 

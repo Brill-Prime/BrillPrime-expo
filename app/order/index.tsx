@@ -202,7 +202,7 @@ export default function OrderScreen() {
                   For Yourself
                 </Text>
                 <Text style={styles.optionSubtitle}>
-                  You'll receive this order
+                  You&apos;ll receive this order
                 </Text>
               </TouchableOpacity>
 
