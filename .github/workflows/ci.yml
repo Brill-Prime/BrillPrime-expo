@@ -104,6 +104,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      
+      # Added Gradle Cache Step to prevent network dropouts / 429 rate limit errors
+      - name: Cache Gradle Wrapper and Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle', 'android/**/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - run: npm ci --prefer-offline --no-audit --no-fund
       - run: ./gradlew assembleDebug
         working-directory: android
