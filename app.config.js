@@ -27,9 +27,12 @@ export default {
   ios: {
     supportsTablet: true,
     bundleIdentifier: "com.brillprime.app",
-    // 2. Add iOS runtime version policy
     runtimeVersion: {
       policy: "appVersion"
+    },
+    // Add this infoPlist block:
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false
     },
     config: {
       googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || ''
