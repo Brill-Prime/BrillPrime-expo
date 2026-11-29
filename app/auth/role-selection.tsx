@@ -85,6 +85,8 @@ export default function RoleSelection() {
           style={styles.roleButton}
           onPress={() => handleSelect("consumer")}
           activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel="Consumer"
         >
           <Text style={styles.roleButtonText}>Consumer</Text>
         </TouchableOpacity>
@@ -93,6 +95,8 @@ export default function RoleSelection() {
           style={styles.roleButton}
           onPress={() => handleSelect("merchant")}
           activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel="Merchant"
         >
           <Text style={styles.roleButtonText}>Merchant</Text>
         </TouchableOpacity>
@@ -101,6 +105,8 @@ export default function RoleSelection() {
           style={styles.roleButton}
           onPress={() => handleSelect("driver")}
           activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel="Driver"
         >
           <Text style={styles.roleButtonText}>Driver</Text>
         </TouchableOpacity>

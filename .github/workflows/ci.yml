@@ -121,6 +121,23 @@ jobs:
         working-directory: android
         env:
           EXPO_NO_DEPENDENCY_VALIDATION: "1"
+      - name: Install Maestro CLI
+        run: |
+          export MAESTRO_VERSION=1.39.0
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Run Android onboarding smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            maestro test .maestro/onboarding-smoke.yaml
 
   ios-build:
     name: iOS simulator build
@@ -136,6 +153,13 @@ jobs:
       - run: npx expo prebuild --platform ios --no-install --clean
         env:
           EXPO_NO_DEPENDENCY_VALIDATION: "1"
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-cocoapods-${{ hashFiles('package-lock.json', 'app.config.js') }}
+          restore-keys: |
+            ${{ runner.os }}-cocoapods-
       - run: pod install --project-directory=ios
       - run: xcodebuild -workspace ios/BrillPrime.xcworkspace -scheme BrillPrime -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 

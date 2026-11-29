@@ -114,7 +114,9 @@ export default function OnboardingScreen2() {
           />
         </View>
         
-        <Text style={styles.title}>Smart Financial{"\n"}Management</Text>
+        <Text style={styles.title} accessibilityLabel="Smart Financial Management">
+          Smart Financial{"\n"}Management
+        </Text>
         <Text style={styles.description}>
           Track your expenses, manage multiple accounts, and make informed financial decisions with our advanced analytics
         </Text>
@@ -131,6 +133,8 @@ export default function OnboardingScreen2() {
         <TouchableOpacity 
           style={styles.nextButton}
           onPress={() => router.push("/onboarding/screen3")}
+          accessibilityRole="button"
+          accessibilityLabel="Continue onboarding"
         >
           <Text style={{ color: 'white', fontSize: screenData.width >= 768 ? 24 : 20, fontWeight: 'bold' }}>→</Text>
         </TouchableOpacity>

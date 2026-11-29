@@ -2,7 +2,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { handleCors, withCors } from '../_shared/cors.ts';
 
-serve(async (req) => {
+serve((req) => {
   const corsResponse = handleCors(req);
   if (corsResponse) return corsResponse;
 

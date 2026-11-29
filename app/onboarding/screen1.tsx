@@ -54,7 +54,9 @@ export default function OnboardingScreen1() {
           />
         </View>
 
-        <Text style={styles.title}>Welcome to{"\n"}Brill Prime</Text>
+        <Text style={styles.title} accessibilityLabel="Welcome to Brill Prime">
+          Welcome to{"\n"}Brill Prime
+        </Text>
         <Text style={styles.description}>
           Your trusted financial partner for secure transactions and seamless money management
         </Text>
@@ -71,6 +73,8 @@ export default function OnboardingScreen1() {
         <TouchableOpacity
           style={styles.nextButton}
           onPress={() => router.push("/onboarding/screen2")}
+          accessibilityRole="button"
+          accessibilityLabel="Continue onboarding"
         >
           <ArrowForwardIcon size={screenData.width >= 768 ? 32 : 24} color="white" />
         </TouchableOpacity>

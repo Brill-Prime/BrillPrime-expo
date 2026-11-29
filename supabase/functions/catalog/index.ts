@@ -80,7 +80,7 @@ serve(async (request) => {
     }
 
     if (resource === 'merchants' && !id && request.method === 'GET') {
-      let query = supabase
+      const query = supabase
         .from('merchants')
         .select('id, business_name, business_type, address, city, state, country, operating_hours, rating, total_reviews, is_verified, is_active, created_at, updated_at')
         .eq('is_active', true)

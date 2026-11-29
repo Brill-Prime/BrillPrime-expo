@@ -31,7 +31,9 @@ export default function OnboardingScreen3() {
           />
         </View>
         
-        <Text style={styles.title}>Bank-Level{"\n"}Security</Text>
+        <Text style={styles.title} accessibilityLabel="Bank-Level Security">
+          Bank-Level{"\n"}Security
+        </Text>
         <Text style={styles.description}>
           Your data is protected with end-to-end encryption, biometric authentication, and advanced fraud detection
         </Text>
@@ -48,6 +50,8 @@ export default function OnboardingScreen3() {
         <TouchableOpacity 
           style={styles.getStartedButton}
           onPress={handleGetStarted}
+          accessibilityRole="button"
+          accessibilityLabel="Continue onboarding"
         >
           <Text style={styles.getStartedButtonText}>Next</Text>
         </TouchableOpacity>

@@ -110,7 +110,7 @@ serve(async (req) => {
   } catch (error) {
     return withCors(
       new Response(JSON.stringify({ 
-        error: error.message, 
+        error: error instanceof Error ? error.message : 'Internal server error',
         success: false 
       }), {
         status: 400,

@@ -138,7 +138,7 @@ serve(async (request) => {
     if (request.method === 'POST' && route === 'kyc') {
       const action = typeof body?.action === 'string' ? body.action : '';
       const documentIds = Array.isArray(body?.documentIds)
-        ? body.documentIds.filter((id): id is string => typeof id === 'string')
+        ? body.documentIds.filter((id: unknown): id is string => typeof id === 'string')
         : typeof body?.documentId === 'string' ? [body.documentId] : [];
       const reason = typeof body?.reason === 'string'
         ? body.reason.trim()

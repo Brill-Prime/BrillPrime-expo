@@ -1,25 +1,13 @@
 name: EAS Build — iOS
 
 on:
-  push:
-    branches:
-      - Working-copy
-    paths-ignore:
-      - "*.md"
-      - "**/*.md"
-      - "**/*.mdx"
-      - "**/*.rst"
-      - "docs/**"
-      - "documentation/**"
-      - ".github/workflows/**"
-      - "eslint.config.js"
   workflow_dispatch:
 
 jobs:
   eas-build-ios:
     name: EAS Build — iOS Simulator
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/Working-copy')
+    if: github.ref == 'refs/heads/Working-copy'
 
     steps:
       - name: Checkout repository

@@ -1,18 +1,6 @@
 name: Expo CI
 
 on:
-  push:
-    branches:
-      - Working-copy
-    paths-ignore:
-      - "*.md"
-      - "**/*.md"
-      - "**/*.mdx"
-      - "**/*.rst"
-      - "docs/**"
-      - "documentation/**"
-      - ".github/workflows/**"
-      - "eslint.config.js"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +38,7 @@ jobs:
     name: EAS Build - Android Preview
     runs-on: ubuntu-latest
     needs: typecheck
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/Working-copy')
+    if: github.ref == 'refs/heads/Working-copy'
 
     steps:
       - name: Checkout repository

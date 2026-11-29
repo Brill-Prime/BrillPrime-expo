@@ -1,0 +1,48 @@
+name: Supabase Edge Functions
+
+on:
+  push:
+    paths:
+      - "supabase/functions/**"
+      - "supabase/**/*.sql"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-functions.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/**"
+      - "supabase/**/*.sql"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-functions.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-functions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Deno checks and function tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Cache Deno dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/deno
+          key: ${{ runner.os }}-deno-${{ hashFiles('supabase/functions/deno.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-deno-
+      - name: Check test formatting
+        run: deno fmt --check supabase/functions/_shared/function-path.test.ts
+      - name: Lint Edge Functions
+        run: deno lint --config supabase/functions/deno.json supabase/functions
+      - name: Type-check Edge Functions
+        run: deno check --frozen-lockfile --config supabase/functions/deno.json supabase/functions/*/index.ts
+      - name: Test Edge Functions
+        run: deno test --frozen-lockfile --config supabase/functions/deno.json supabase/functions

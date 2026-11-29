@@ -77,7 +77,6 @@ serve(async (request) => {
     if (userError) throw userError;
     if (!user) return jsonResponse({ error: 'User profile not found' }, 404);
 
-    const url = new URL(request.url);
     const segments = getFunctionPathSegments(request, 'kyc');
     const [resource, child] = segments;
     const body = request.method === 'GET' ? null : await request.json().catch(() => null);
@@ -262,7 +261,7 @@ serve(async (request) => {
     }
 
     if (resource === 'documents' && child === 'discard' && request.method === 'POST') {
-      if (!Array.isArray(body.paths) || !body.paths.every((path) =>
+      if (!Array.isArray(body.paths) || !body.paths.every((path: unknown) =>
         typeof path === 'string' && path.startsWith(`${user.id}/`),
       )) {
         return jsonResponse({ error: 'Only your own upload paths can be discarded' }, 400);
