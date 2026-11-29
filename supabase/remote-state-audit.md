@@ -38,6 +38,13 @@ queried or recorded.
 - The hardening migration now includes user-scoped policies for device tokens,
   privacy settings, notifications, transactions, wallet reads, withdrawal
   reads, and KYC document reads, and removes known legacy public policies.
+- The manual reconciliation draft now preflights its required live objects,
+  creates the missing account, notification, KYC, admin, and analytics tables,
+  adds the documented runtime columns/status values, and configures the missing
+  private Storage buckets. It also recreates the missing delivery-zone,
+  location-promotion, and clustered-heatmap RPCs with invoker security so
+  table RLS remains in effect. These remain draft changes; they have not been
+  applied to production.
 - Static PostgreSQL grammar parsing passes for the modified migrations. The
   migration chain has not been executed against a local database, and no
   production migration was applied. A production push remains blocked because
@@ -185,12 +192,15 @@ unverified.
 - `driver_locations.heading`, `speed`, and `is_moving` are absent remotely but
   read/written by the app. The draft adds these columns.
 - `drivers.rating`, `total_deliveries`, and `vehicle_plate` are absent remotely
-  but selected by app code. They are not included in the security migration.
+  but selected by app code. The manual reconciliation draft adds these fields
+  and the other driver runtime columns used by the app.
 - `kyc_documents.back_document_url` and
   `user_privacy_settings.allow_notifications` are absent remotely but referenced
-  by Edge Function code. They are not included in the security migration.
+  by Edge Function code. The manual reconciliation draft adds these fields.
 - `device_tokens` and `scheduled_notifications` are absent remotely but used by
-  notification service code. They are not included in the security migration.
+  notification service code. The manual reconciliation draft creates both with
+  user-scoped access for token management and scheduled-notification reads and
+  cancellations.
 - The `products` and `commodities` tables have similar schemas; current catalog
   client code writes to `products`.
 

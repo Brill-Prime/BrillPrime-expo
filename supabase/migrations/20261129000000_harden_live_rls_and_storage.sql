@@ -1,8 +1,348 @@
 BEGIN;
 
+-- Manual execution does not register migration history. Reconcile
+-- supabase_migrations.schema_migrations before using `supabase db push`.
+DO $preflight$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(ARRAY[
+      'public.addresses', 'public.cart_items', 'public.commodities',
+      'public.conversations', 'public.data_deletion_requests',
+      'public.data_export_requests', 'public.delivery_zones',
+      'public.driver_locations', 'public.drivers', 'public.favorites',
+      'public.kyc_documents', 'public.merchants', 'public.messages',
+      'public.notifications', 'public.order_items', 'public.order_locations',
+      'public.orders', 'public.payment_methods', 'public.products',
+      'public.promotions', 'public.review_responses', 'public.review_votes',
+      'public.reviews', 'public.transactions', 'public.user_privacy_settings',
+      'public.users', 'public.wallet_balances', 'public.withdrawal_requests'
+    ]) AS required(table_name)
+    WHERE to_regclass(required.table_name) IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Required application tables are missing; this script does not match the audited schema';
+  END IF;
+
+  IF to_regclass('storage.objects') IS NULL
+     OR to_regclass('storage.buckets') IS NULL THEN
+    RAISE EXCEPTION 'Supabase Storage is not installed in this database';
+  END IF;
+
+  IF to_regprocedure('app_private.current_user_profile_id()') IS NULL THEN
+    RAISE EXCEPTION 'Required Firebase-to-profile mapping function is missing';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_extension WHERE extname = 'postgis'
+  ) THEN
+    RAISE EXCEPTION 'Required PostGIS extension is missing';
+  END IF;
+END;
+$preflight$;
+
+CREATE TABLE IF NOT EXISTS public.account_settings (
+  user_id UUID PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  notifications BOOLEAN NOT NULL DEFAULT TRUE,
+  location_services BOOLEAN NOT NULL DEFAULT TRUE,
+  email_updates BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.notification_preferences (
+  user_id UUID PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.device_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  token TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('ios', 'android', 'web')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, platform)
+);
+
+CREATE TABLE IF NOT EXISTS public.scheduled_notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  scheduled_at TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sent', 'cancelled')),
+  type TEXT,
+  data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.kyc_profiles (
+  user_id UUID PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  personal_info JSONB NOT NULL DEFAULT '{}'::jsonb,
+  business_info JSONB NOT NULL DEFAULT '{}'::jsonb,
+  driver_info JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'incomplete'
+    CHECK (status IN ('incomplete', 'pending', 'verified', 'rejected')),
+  submitted_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.user_role_registrations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('merchant', 'driver')),
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+  registration_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  rejection_reason TEXT,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ,
+  UNIQUE (user_id, role)
+);
+
+CREATE TABLE IF NOT EXISTS public.platform_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_by UUID REFERENCES public.users(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.analytics_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  event_name TEXT NOT NULL,
+  properties JSONB NOT NULL DEFAULT '{}'::jsonb,
+  occurred_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS bio TEXT,
+  ADD COLUMN IF NOT EXISTS date_of_birth DATE,
+  ADD COLUMN IF NOT EXISTS gender TEXT;
+ALTER TABLE public.merchants
+  ADD COLUMN IF NOT EXISTS delivery_radius_km NUMERIC,
+  ADD COLUMN IF NOT EXISTS minimum_order NUMERIC NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS is_open BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS accepts_orders BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.drivers
+  ADD COLUMN IF NOT EXISTS vehicle_type TEXT,
+  ADD COLUMN IF NOT EXISTS vehicle_model TEXT,
+  ADD COLUMN IF NOT EXISTS vehicle_plate TEXT,
+  ADD COLUMN IF NOT EXISTS license_number TEXT,
+  ADD COLUMN IF NOT EXISTS license_expiry DATE,
+  ADD COLUMN IF NOT EXISTS is_available BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS rating NUMERIC(2, 1) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS total_deliveries INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS driver_id UUID REFERENCES public.users(id),
+  ADD COLUMN IF NOT EXISTS service_fee NUMERIC(10, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
+ALTER TABLE public.transactions
+  ADD COLUMN IF NOT EXISTS payment_reference TEXT,
+  ADD COLUMN IF NOT EXISTS description TEXT,
+  ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+ALTER TABLE public.kyc_documents
+  ADD COLUMN IF NOT EXISTS back_document_url TEXT,
+  ADD COLUMN IF NOT EXISTS document_number_last4 TEXT,
+  ADD COLUMN IF NOT EXISTS expiry_date DATE;
+ALTER TABLE public.user_privacy_settings
+  ADD COLUMN IF NOT EXISTS allow_notifications BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE INDEX IF NOT EXISTS device_tokens_user_id_idx
+  ON public.device_tokens (user_id);
+CREATE INDEX IF NOT EXISTS drivers_user_id_idx
+  ON public.drivers (user_id);
+CREATE INDEX IF NOT EXISTS drivers_availability_idx
+  ON public.drivers (is_available, is_verified);
+CREATE INDEX IF NOT EXISTS orders_driver_id_idx
+  ON public.orders (driver_id);
+CREATE INDEX IF NOT EXISTS scheduled_notifications_user_time_idx
+  ON public.scheduled_notifications (user_id, scheduled_at);
+CREATE INDEX IF NOT EXISTS analytics_events_user_occurred_idx
+  ON public.analytics_events (user_id, occurred_at DESC);
+
+CREATE OR REPLACE FUNCTION public.is_within_delivery_zone(
+  p_lat NUMERIC,
+  p_lng NUMERIC,
+  p_merchant_id UUID DEFAULT NULL
+)
+RETURNS BOOLEAN
+LANGUAGE SQL
+STABLE
+SECURITY INVOKER
+SET search_path = public, extensions, pg_temp
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.delivery_zones AS zone
+    WHERE zone.is_active = TRUE
+      AND (p_merchant_id IS NULL OR zone.merchant_id = p_merchant_id)
+      AND ST_Contains(
+        ST_SetSRID(
+          ST_GeomFromGeoJSON(
+            CASE jsonb_typeof(zone.geometry)
+              WHEN 'string' THEN zone.geometry #>> '{}'
+              ELSE zone.geometry::TEXT
+            END
+          )::geometry,
+          4326
+        ),
+        ST_SetSRID(ST_MakePoint(p_lng, p_lat), 4326)
+      )
+  );
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_location_promotions(
+  p_lat NUMERIC,
+  p_lng NUMERIC,
+  p_user_id UUID DEFAULT NULL
+)
+RETURNS TABLE (
+  id UUID,
+  title TEXT,
+  description TEXT,
+  discount_type TEXT,
+  discount_value NUMERIC,
+  min_order_value NUMERIC,
+  max_discount NUMERIC,
+  distance_km NUMERIC
+)
+LANGUAGE SQL
+STABLE
+SECURITY INVOKER
+SET search_path = public, extensions, pg_temp
+AS $function$
+  WITH candidates AS (
+    SELECT
+      promo.id,
+      promo.title,
+      promo.description,
+      promo.discount_type,
+      promo.discount_value,
+      promo.min_order_value,
+      promo.max_discount,
+      promo.radius_km,
+      ST_Distance(
+        ST_SetSRID(ST_MakePoint(promo.location_lng, promo.location_lat), 4326)::geography,
+        ST_SetSRID(ST_MakePoint(p_lng, p_lat), 4326)::geography
+      ) / 1000 AS distance_km
+    FROM public.promotions AS promo
+    WHERE promo.is_active = TRUE
+      AND promo.start_date <= NOW()
+      AND promo.end_date >= NOW()
+      AND promo.location_lat IS NOT NULL
+      AND promo.location_lng IS NOT NULL
+      AND (
+        p_user_id IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM public.merchants AS merchant
+          WHERE merchant.id = promo.merchant_id
+            AND merchant.user_id = p_user_id
+        )
+      )
+  )
+  SELECT
+    candidate.id,
+    candidate.title,
+    candidate.description,
+    candidate.discount_type,
+    candidate.discount_value,
+    candidate.min_order_value,
+    candidate.max_discount,
+    candidate.distance_km
+  FROM candidates AS candidate
+  WHERE candidate.distance_km <= COALESCE(candidate.radius_km, 5)
+  ORDER BY candidate.distance_km;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_clustered_heatmap(
+  min_lat NUMERIC,
+  min_lng NUMERIC,
+  max_lat NUMERIC,
+  max_lng NUMERIC,
+  grid_size NUMERIC DEFAULT 0.01,
+  days_back INTEGER DEFAULT 30
+)
+RETURNS TABLE (
+  grid_id TEXT,
+  center_lat NUMERIC,
+  center_lng NUMERIC,
+  order_count BIGINT,
+  total_value NUMERIC,
+  intensity NUMERIC
+)
+LANGUAGE PLPGSQL
+STABLE
+SECURITY INVOKER
+SET search_path = public, extensions, pg_temp
+AS $function$
+BEGIN
+  IF grid_size IS NULL OR grid_size <= 0 OR days_back IS NULL OR days_back < 0 THEN
+    RAISE EXCEPTION 'grid_size must be positive and days_back must not be negative';
+  END IF;
+
+  RETURN QUERY
+  WITH cells AS (
+    SELECT
+      FLOOR(location.latitude / grid_size) AS cell_y,
+      FLOOR(location.longitude / grid_size) AS cell_x,
+      COUNT(*)::BIGINT AS cell_order_count,
+      COALESCE(SUM(location.order_value), 0)::NUMERIC AS cell_total_value
+    FROM public.order_locations AS location
+    WHERE location.created_at >= NOW() - (days_back || ' days')::INTERVAL
+      AND location.latitude BETWEEN min_lat AND max_lat
+      AND location.longitude BETWEEN min_lng AND max_lng
+    GROUP BY
+      FLOOR(location.latitude / grid_size),
+      FLOOR(location.longitude / grid_size)
+  )
+  SELECT
+    ROUND((cells.cell_y + 0.5) * grid_size, 6)::TEXT
+      || ','
+      || ROUND((cells.cell_x + 0.5) * grid_size, 6)::TEXT,
+    (cells.cell_y + 0.5) * grid_size,
+    (cells.cell_x + 0.5) * grid_size,
+    cells.cell_order_count,
+    cells.cell_total_value,
+    LEAST(1::NUMERIC, cells.cell_order_count::NUMERIC / 10)
+  FROM cells
+  ORDER BY cells.cell_order_count DESC;
+END;
+$function$;
+
+ALTER TABLE public.orders
+  DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_status_check
+  CHECK (status IN (
+    'PENDING', 'CONFIRMED', 'PREPARING', 'READY',
+    'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'REJECTED'
+  )) NOT VALID;
+ALTER TABLE public.orders VALIDATE CONSTRAINT orders_status_check;
+
+ALTER TABLE public.kyc_documents
+  DROP CONSTRAINT IF EXISTS kyc_documents_document_type_check;
+ALTER TABLE public.kyc_documents
+  ADD CONSTRAINT kyc_documents_document_type_check
+  CHECK (document_type IN (
+    'id_card', 'passport', 'drivers_license', 'business_license',
+    'tax_id', 'address', 'vehicle_registration'
+  )) NOT VALID;
+ALTER TABLE public.kyc_documents
+  VALIDATE CONSTRAINT kyc_documents_document_type_check;
+
 ALTER TABLE public.addresses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cart_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commodities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.account_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.data_deletion_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.data_export_requests ENABLE ROW LEVEL SECURITY;
@@ -12,9 +352,11 @@ ALTER TABLE public.driver_locations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.drivers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.favorites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.kyc_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kyc_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.merchants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notification_preferences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.order_locations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
@@ -24,14 +366,17 @@ ALTER TABLE public.promotions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.review_responses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.review_votes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.scheduled_notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_privacy_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_role_registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.wallet_balances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.withdrawal_requests ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.messages
-  ADD COLUMN IF NOT EXISTS attachments JSONB;
+  ADD COLUMN IF NOT EXISTS attachments JSONB DEFAULT '[]'::jsonb;
 
 ALTER TABLE public.driver_locations
   ADD COLUMN IF NOT EXISTS heading NUMERIC(5, 2),
@@ -61,6 +406,39 @@ CREATE POLICY device_tokens_update_own
 CREATE POLICY device_tokens_delete_own
   ON public.device_tokens FOR DELETE TO authenticated
   USING (user_id = (SELECT app_private.current_user_profile_id()));
+
+REVOKE ALL ON TABLE
+  public.account_settings,
+  public.analytics_events,
+  public.kyc_profiles,
+  public.notification_preferences,
+  public.platform_settings,
+  public.user_role_registrations
+FROM anon, authenticated;
+
+DROP POLICY IF EXISTS scheduled_notifications_select_own
+  ON public.scheduled_notifications;
+DROP POLICY IF EXISTS scheduled_notifications_cancel_own
+  ON public.scheduled_notifications;
+CREATE POLICY scheduled_notifications_select_own
+  ON public.scheduled_notifications FOR SELECT TO authenticated
+  USING (user_id = (SELECT app_private.current_user_profile_id()));
+CREATE POLICY scheduled_notifications_cancel_own
+  ON public.scheduled_notifications FOR UPDATE TO authenticated
+  USING (
+    user_id = (SELECT app_private.current_user_profile_id())
+    AND status = 'pending'
+  )
+  WITH CHECK (
+    user_id = (SELECT app_private.current_user_profile_id())
+    AND status = 'cancelled'
+  );
+REVOKE INSERT, UPDATE, DELETE
+  ON public.scheduled_notifications FROM authenticated;
+GRANT SELECT
+  ON public.scheduled_notifications TO authenticated;
+GRANT UPDATE (status)
+  ON public.scheduled_notifications TO authenticated;
 
 REVOKE INSERT, UPDATE, DELETE ON TABLE
   public.users,

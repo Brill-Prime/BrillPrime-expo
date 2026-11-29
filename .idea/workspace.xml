@@ -5,20 +5,7 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="645a416c-3704-4cf2-8fc0-70e27b8f7a42" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/services/__tests__/communicationService.test.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/supabase/migrations/20261129000000_harden_live_rls_and_storage.sql" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/supabase/remote-state-audit.md" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/dashboard/driver.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/dashboard/driver.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/home/driver.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/home/driver.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/merchant/driver-assignment.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/merchant/driver-assignment.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/merchant/order-management.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/merchant/order-management.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/services/communicationService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/communicationService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/services/orderService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/services/orderService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/supabase/.temp/cli-latest" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/.temp/cli-latest" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/supabase/migrations/20260727160114_device_tokens_and_push.sql" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/migrations/20260727160114_device_tokens_and_push.sql" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/supabase/migrations/20261112020000_transactions_api_support.sql" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/migrations/20261112020000_transactions_api_support.sql" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/supabase/migrations/20261112060000_driver_runtime_support.sql" beforeDir="false" afterPath="$PROJECT_DIR$/supabase/migrations/20261112060000_driver_runtime_support.sql" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
