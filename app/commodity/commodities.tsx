@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -20,17 +20,15 @@ import { cartService } from '../../services/cartService';
 import { isValidCommodityId } from '../../services/commodityService';
 import { useAppContext } from '../../contexts/AppContext';
 import { FormErrorBoundary } from '../../components/FormErrorBoundary';
+import {
+  buildProductCategories,
+  filterProductsByCategory,
+  normalizeCategoryValue,
+} from '../../utils/productCategories';
 
 const { width } = Dimensions.get('window');
 
 // Interface definitions from the original code
-interface Category {
-  id: number;
-  name: string;
-  icon: string;
-  description?: string;
-}
-
 interface Product {
   id: string;
   name: string;
@@ -41,7 +39,7 @@ interface Product {
   rating: number;
   reviewCount: number;
   minimumOrder: number;
-  categoryId: number;
+  category?: string;
   merchantId: string;
   merchantName: string;
   merchantLocation: string;
@@ -63,7 +61,7 @@ export default function CommoditiesScreen() {
   const [commodities, setCommodities] = useState<any[]>([]);
   const [filteredCommodities, setFilteredCommodities] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -74,30 +72,9 @@ export default function CommoditiesScreen() {
   const [favorites, setFavorites] = useState<string[]>([]);
 
 
-  // Static categories (can be fetched from API if available)
-  const categories: Category[] = [
-    { id: 1, name: 'Fuel & Energy', icon: 'car-outline', description: 'Petrol, Diesel, Gas' },
-    { id: 2, name: 'Food & Beverages', icon: 'restaurant-outline', description: 'Fresh food, drinks' },
-    { id: 3, name: 'Supermarket/Convenience Store', icon: 'storefront-outline', description: 'Daily essentials, groceries' },
-    { id: 4, name: 'Medical & Health', icon: 'medical-outline', description: 'Healthcare products & services' },
-    { id: 5, name: 'Electronics', icon: 'phone-portrait-outline', description: 'Tech gadgets' },
-    { id: 6, name: 'Apparel & Clothing', icon: 'shirt-outline', description: 'Fashion & accessories' },
-    { id: 7, name: 'Beauty, Cosmetics & Personal Care', icon: 'rose-outline', description: 'Beauty & personal care' },
-    { id: 8, name: 'Art & Entertainment', icon: 'brush-outline', description: 'Creative arts & entertainment' },
-    { id: 9, name: 'Education', icon: 'school-outline', description: 'Educational services & materials' },
-    { id: 10, name: 'Event Planner', icon: 'calendar-outline', description: 'Event planning services' },
-    { id: 11, name: 'Finance', icon: 'card-outline', description: 'Financial services' },
-    { id: 12, name: 'Hotel', icon: 'bed-outline', description: 'Hospitality & accommodation' },
-    { id: 13, name: 'Non-profit Organisation', icon: 'heart-outline', description: 'Community & social services' },
-    { id: 14, name: 'Oil & Gas', icon: 'water-outline', description: 'Oil & gas products' },
-    { id: 15, name: 'Restaurant', icon: 'restaurant-outline', description: 'Dining & food services' },
-    { id: 16, name: 'Shopping & Retail', icon: 'bag-outline', description: 'Retail shopping' },
-    { id: 17, name: 'Ticket', icon: 'ticket-outline', description: 'Event & travel tickets' },
-    { id: 18, name: 'Toll Gate', icon: 'car-sport-outline', description: 'Toll gate services' },
-    { id: 19, name: 'Vehicle Service', icon: 'build-outline', description: 'Auto repair & maintenance' },
-  ];
+  const categories = useMemo(() => buildProductCategories(commodities), [commodities]);
 
-const loadCommodities = useCallback(async () => {
+  const loadCommodities = useCallback(async () => {
     try {
       setLoading(true);
       const response = await merchantService.getCommodities();
@@ -193,7 +170,7 @@ const loadCommodities = useCallback(async () => {
           unit: product.unit,
           merchantName: product.merchantName,
           merchantLocation: product.merchantLocation,
-          category: categories.find(c => c.id === product.categoryId)?.name.toLowerCase() || 'product',
+          category: normalizeCategoryValue(product.category) || 'product',
           dateAdded: new Date().toISOString(),
           inStock: product.inStock,
         };
@@ -222,8 +199,9 @@ const loadCommodities = useCallback(async () => {
     }
   };
 
-  const handleCategorySelect = (categoryId: number) => {
-    setSelectedCategory(String(categoryId));
+  const handleCategorySelect = (categoryKey: string) => {
+    setSelectedCategory(categoryKey);
+    setSearchQuery('');
     setViewMode('products');
   };
 
@@ -326,15 +304,17 @@ const loadCommodities = useCallback(async () => {
     router.push(`/commodity/${commodity.id}`);
   };
 
+  const selectedCategoryName = categories.find(category => category.key === selectedCategory)?.name;
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredCategories = categories.filter(category =>
-    category.name.toLowerCase().includes(searchQuery.toLowerCase())
+    category.name.toLowerCase().includes(normalizedSearch) ||
+    category.key.includes(normalizedSearch)
   );
 
-  const filteredProducts = commodities.filter(product => {
-    const matchesCategory = selectedCategory === 'all' ? true : product.category === selectedCategory;
-    const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
+  const filteredProducts = filterProductsByCategory(commodities, selectedCategory).filter(product => {
+    const matchesSearch = String(product.name || '').toLowerCase().includes(normalizedSearch) ||
+      String(product.description || '').toLowerCase().includes(normalizedSearch);
+    return matchesSearch;
   });
 
   const responsivePadding = Math.max(20, screenDimensions.width * 0.05);
@@ -464,15 +444,17 @@ const loadCommodities = useCallback(async () => {
                 <View style={styles.categoriesGrid}>
                   {filteredCategories.map((category) => (
                     <TouchableOpacity
-                      key={category.id}
+                      key={category.key}
                       style={styles.categoryCard}
-                      onPress={() => handleCategorySelect(category.id)}
+                      onPress={() => handleCategorySelect(category.key)}
                     >
                       <View style={styles.categoryIcon}>
                         <Ionicons name={category.icon as any} size={32} color="#4682B4" />
                       </View>
                       <Text style={styles.categoryName}>{category.name}</Text>
-                      <Text style={styles.categoryDescription}>{category.description}</Text>
+                      <Text style={styles.categoryDescription}>
+                        {category.productCount} {category.productCount === 1 ? 'product' : 'products'}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -486,12 +468,15 @@ const loadCommodities = useCallback(async () => {
                     style={styles.backToCategoriesButton}
                     onPress={() => {
                       setViewMode('categories');
-                      setSelectedCategory('all');
+                      setSelectedCategory(null);
                     }}
                   >
                     <Ionicons name="chevron-back" size={20} color="#4682B4" />
                     <Text style={styles.backToCategoriesText}>Back to Categories</Text>
                   </TouchableOpacity>
+                  {selectedCategoryName && (
+                    <Text style={styles.sectionTitle}>{selectedCategoryName}</Text>
+                  )}
                   <Text style={styles.productsCount}>
                     {filteredProducts.length} products found
                   </Text>
@@ -518,6 +503,25 @@ const loadCommodities = useCallback(async () => {
                   >
                     <Text style={styles.refreshButtonText}>Refresh</Text>
                   </TouchableOpacity>
+                </View>
+              )
+            ) : viewMode === 'categories' && (categories.length === 0 || filteredCategories.length === 0) ? (
+              loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#4682B4" />
+                  <Text style={styles.loadingText}>Loading categories...</Text>
+                </View>
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Ionicons name="pricetags-outline" size={64} color="#ccc" />
+                  <Text style={styles.emptyText}>
+                    {categories.length === 0 ? 'No categories available' : 'No matching categories'}
+                  </Text>
+                  <Text style={styles.emptySubtext}>
+                    {categories.length === 0
+                      ? 'Categories will appear when products are available.'
+                      : 'Try a different search.'}
+                  </Text>
                 </View>
               )
             ) : null

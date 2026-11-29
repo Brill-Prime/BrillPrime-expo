@@ -72,7 +72,7 @@ The migration [20261128000000_add_profile_bio.sql](../supabase/migrations/202611
 2. **Resolve Supabase Realtime authentication.** Implement a server-validated Supabase-compatible identity and retain user-scoped RLS; never put service-role or signing secrets in the app.
 3. **Implement payment processing safely.** Review the existing deployed Paystack-related function contracts and sandbox configuration first. Use provider tokens/references, test only with sandbox credentials, and keep `payment-process` unavailable until verification is complete.
 4. **Secure push notifications before deployment.** The local `send-push-notification` handler currently accepts an arbitrary recipient without authenticating the caller, so it was deliberately not deployed. Add caller/recipient authorization or a separate trusted server-to-server path and test it first.
-5. **Resolve remaining API gaps.** Reconcile stale `/api/*` callers and endpoint-map entries with supported Edge Function contracts. The catalog function supports merchant/product operations, but the legacy `productService` response shape and category endpoints still need verification. Moderation, escrow, and admin analytics/reporting should remain explicit errors until their backing workflows are defined.
+5. **Resolve remaining API gaps.** The active commodity screen uses `merchantService` and the `catalog` Edge Function. Browse categories are now derived from real product category values; merchant entry options include the category values already used by the catalog. No separate category table is used. Moderation, escrow, and admin analytics/reporting should remain explicit errors until their backing workflows are defined.
 
 ## Minor follow-ups
 

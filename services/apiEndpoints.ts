@@ -47,15 +47,6 @@ export const API_ENDPOINTS = {
     REMOVE: (itemId: string) => `/functions/v1/favorites?itemId=${encodeURIComponent(itemId)}`,
   },
 
-  // Products
-  PRODUCTS: {
-    LIST: '/api/products',
-    CREATE: '/api/products',
-    BY_ID: (id: string) => `/api/products/${id}`,
-    UPDATE: (id: string) => `/api/products/${id}`,
-    DELETE: (id: string) => `/api/products/${id}`,
-  },
-
   // Merchant catalog and operations
   MERCHANTS: {
     LIST: '/functions/v1/catalog/merchants',
@@ -66,12 +57,6 @@ export const API_ENDPOINTS = {
     ORDERS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/orders`,
     CUSTOMERS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/customers`,
     ANALYTICS: (id: string) => `/functions/v1/catalog/merchants/${encodeURIComponent(id)}/analytics`,
-  },
-
-  // Categories
-  CATEGORIES: {
-    LIST: '/api/categories',
-    CREATE: '/api/categories',
   },
 
   // Cart
