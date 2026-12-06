@@ -96,7 +96,7 @@
     "react-native-worklets": "0.5.1",
     "socket.io-client": "^4.8.1",
     "tsx": "^4.20.6",
-    "ws": "^8.18.3"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
